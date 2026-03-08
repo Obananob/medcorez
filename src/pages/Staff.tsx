@@ -219,7 +219,7 @@ const Staff = () => {
       resetForm();
     },
     onError: (error) => {
-      toast.error("Failed to update staff: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
