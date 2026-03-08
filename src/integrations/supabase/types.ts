@@ -524,10 +524,15 @@ export type Database = {
           contact_phone: string | null
           created_at: string
           currency_symbol: string | null
+          hospital_type: string
           id: string
           logo_url: string | null
           name: string
+          phone: string | null
           plan: string
+          primary_color: string
+          slug: string
+          status: string
           support_email: string | null
           timezone: string | null
         }
@@ -536,10 +541,15 @@ export type Database = {
           contact_phone?: string | null
           created_at?: string
           currency_symbol?: string | null
+          hospital_type?: string
           id?: string
           logo_url?: string | null
           name: string
+          phone?: string | null
           plan?: string
+          primary_color?: string
+          slug: string
+          status?: string
           support_email?: string | null
           timezone?: string | null
         }
@@ -548,10 +558,15 @@ export type Database = {
           contact_phone?: string | null
           created_at?: string
           currency_symbol?: string | null
+          hospital_type?: string
           id?: string
           logo_url?: string | null
           name?: string
+          phone?: string | null
           plan?: string
+          primary_color?: string
+          slug?: string
+          status?: string
           support_email?: string | null
           timezone?: string | null
         }
@@ -743,6 +758,24 @@ export type Database = {
         }
         Relationships: []
       }
+      super_admins: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string | null
@@ -833,15 +866,29 @@ export type Database = {
         }
         Returns: boolean
       }
-      register_hospital: {
-        Args: {
-          first_name: string
-          hospital_name: string
-          last_name: string
-          user_id: string
-        }
-        Returns: string
-      }
+      register_hospital:
+        | {
+            Args: {
+              first_name: string
+              hospital_name: string
+              last_name: string
+              user_id: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              first_name: string
+              hospital_name: string
+              last_name: string
+              p_address?: string
+              p_hospital_type?: string
+              p_phone?: string
+              p_primary_color?: string
+              user_id: string
+            }
+            Returns: string
+          }
     }
     Enums: {
       app_role:
