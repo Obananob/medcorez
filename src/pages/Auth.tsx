@@ -292,7 +292,7 @@ const Auth = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "An unexpected error occurred. Please try again.",
+        description: friendlyError(error),
         variant: "destructive",
       });
     } finally {
