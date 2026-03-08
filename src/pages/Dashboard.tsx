@@ -248,141 +248,76 @@ const Dashboard = () => {
 
   // Nurse Dashboard View
   if (userRole === "nurse") {
+    const nurseStatCards = [
+      { title: "Needs Triage", value: nurseAppointments?.filter(a => a.status === "scheduled").length || 0, icon: Activity, color: "text-primary", bgColor: "bg-primary/10" },
+      { title: "Waiting for Doctor", value: nurseAppointments?.filter(a => a.status === "waiting").length || 0, icon: Clock, color: "text-warning", bgColor: "bg-warning/10" },
+      { title: "With Doctor", value: nurseAppointments?.filter(a => a.status === "in_progress").length || 0, icon: Stethoscope, color: "text-accent-foreground", bgColor: "bg-accent" },
+      { title: "Discharged", value: nurseAppointments?.filter(a => a.status === "completed").length || 0, icon: Users, color: "text-success", bgColor: "bg-success/10" },
+    ];
+
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
-            <ClipboardList className="h-8 w-8 text-primary" />
-            Nurse Station
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Welcome back! Here's today's triage queue.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Nurse Station 🩺</h1>
+          <p className="text-sm text-muted-foreground mt-1">Today's triage queue at a glance.</p>
         </div>
 
-        {/* Nurse Stats */}
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card className="hover:shadow-md transition-shadow">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Needs Triage
-              </CardTitle>
-              <Activity className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {nurseAppointments?.filter(a => a.status === "scheduled").length || 0}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="hover:shadow-md transition-shadow">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Waiting for Doctor
-              </CardTitle>
-              <Clock className="h-4 w-4 text-yellow-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {nurseAppointments?.filter(a => a.status === "waiting").length || 0}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="hover:shadow-md transition-shadow">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                With Doctor
-              </CardTitle>
-              <Stethoscope className="h-4 w-4 text-purple-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {nurseAppointments?.filter(a => a.status === "in_progress").length || 0}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="hover:shadow-md transition-shadow">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Discharged Today
-              </CardTitle>
-              <Users className="h-4 w-4 text-green-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {nurseAppointments?.filter(a => a.status === "completed").length || 0}
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+          {nurseStatCards.map((stat) => (
+            <Card key={stat.title} className="border-border/50 hover:shadow-md transition-shadow">
+              <CardHeader className="flex flex-row items-center justify-between pb-1 pt-4 px-4">
+                <div className="flex items-center gap-2">
+                  <div className={`h-8 w-8 rounded-lg ${stat.bgColor} flex items-center justify-center`}>
+                    <stat.icon className={`h-4 w-4 ${stat.color}`} />
+                  </div>
+                  <span className="text-xs font-medium text-muted-foreground">{stat.title}</span>
+                </div>
+              </CardHeader>
+              <CardContent className="px-4 pb-4 pt-1">
+                <span className="text-2xl font-bold text-foreground">{stat.value}</span>
+              </CardContent>
+            </Card>
+          ))}
         </div>
 
-        {/* Triage Queue */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardList className="h-5 w-5" />
-              Today's Patient Queue
-            </CardTitle>
+        <Card className="border-border/50">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-primary" /> Today's Patient Queue
+              </CardTitle>
+              <Badge variant="outline" className="text-[10px]">{nurseAppointments?.length || 0} patients</Badge>
+            </div>
           </CardHeader>
           <CardContent>
             {loadingNurseApts ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex items-center justify-between p-4 rounded-lg bg-muted/50">
-                    <div className="space-y-2">
-                      <Skeleton className="h-5 w-40" />
-                      <Skeleton className="h-4 w-32" />
-                    </div>
-                    <Skeleton className="h-10 w-32" />
-                  </div>
-                ))}
-              </div>
+              <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
             ) : nurseAppointments && nurseAppointments.length > 0 ? (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {nurseAppointments.map((apt) => (
-                  <div
-                    key={apt.id}
-                    className="flex items-center justify-between p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Users className="h-6 w-6 text-primary" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-foreground">
-                          {apt.patients?.first_name} {apt.patients?.last_name}
-                        </p>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <span>{calculateAge(apt.patients?.dob)} yrs</span>
-                          <span>•</span>
-                          <span className="capitalize">{apt.patients?.gender || "N/A"}</span>
-                          <span>•</span>
-                          <span>{format(new Date(apt.appointment_date), "h:mm a")}</span>
-                          {apt.doctor && (
-                            <>
-                              <span>•</span>
-                              <span>Dr. {apt.doctor.first_name}</span>
-                            </>
-                          )}
-                        </div>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          {apt.reason_for_visit || "General Consultation"}
-                        </p>
-                      </div>
+                  <div key={apt.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors">
+                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                      <span className="text-xs font-semibold text-primary">{apt.patients?.first_name?.[0]}{apt.patients?.last_name?.[0]}</span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{apt.patients?.first_name} {apt.patients?.last_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {calculateAge(apt.patients?.dob)} yrs • {apt.patients?.gender || "N/A"} • {format(new Date(apt.appointment_date), "h:mm a")}
+                        {apt.doctor && ` • Dr. ${apt.doctor.first_name}`}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">{apt.reason_for_visit || "General Consultation"}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
                       {getStatusBadge(apt.status)}
                       {apt.status === "scheduled" ? (
-                        <Button onClick={() => handleTriageClick(apt)}>
-                          <Activity className="h-4 w-4 mr-2" />
-                          Triage Patient
+                        <Button size="sm" className="h-8 text-xs" onClick={() => handleTriageClick(apt)}>
+                          <Activity className="h-3 w-3 mr-1" /> Triage
                         </Button>
                       ) : apt.status === "waiting" || apt.status === "in_progress" ? (
-                        <span className="text-sm text-muted-foreground">Vitals Recorded</span>
+                        <span className="text-[10px] text-muted-foreground">Vitals ✓</span>
                       ) : apt.status === "completed" ? (
-                        <Button variant="outline" size="sm" onClick={() => navigate(`/consultation/${apt.id}`)}>
-                          <Eye className="h-4 w-4 mr-2" />
-                          View Summary
+                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => navigate(`/consultation/${apt.id}`)}>
+                          <Eye className="h-3 w-3 mr-1" /> View
                         </Button>
                       ) : null}
                     </div>
@@ -390,21 +325,15 @@ const Dashboard = () => {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-12">
-                <ClipboardList className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground">No appointments scheduled for today</p>
+              <div className="text-center py-10">
+                <ClipboardList className="h-10 w-10 text-muted-foreground/40 mx-auto mb-3" />
+                <p className="text-sm text-muted-foreground">No appointments scheduled for today</p>
               </div>
             )}
           </CardContent>
         </Card>
 
-        {/* Triage Modal */}
-        <TriageModal
-          open={triageOpen}
-          onOpenChange={setTriageOpen}
-          appointment={selectedAppointment}
-          onSuccess={handleTriageSuccess}
-        />
+        <TriageModal open={triageOpen} onOpenChange={setTriageOpen} appointment={selectedAppointment} onSuccess={handleTriageSuccess} />
       </div>
     );
   }
