@@ -71,11 +71,11 @@ export default function SuperAdminDashboard() {
     const refreshData = async () => {
         setIsLoading(true);
         try {
-            const { data: statsData, error: statsError } = await supabase.rpc("get_super_admin_stats");
+            const { data: statsData, error: statsError } = await (supabase.rpc as any)("get_super_admin_stats");
             if (statsError) throw statsError;
             setStats(statsData as SuperAdminStats);
 
-            const { data: hospData, error: hospError } = await supabase.rpc("get_super_admin_hospitals");
+            const { data: hospData, error: hospError } = await (supabase.rpc as any)("get_super_admin_hospitals");
             if (hospError) throw hospError;
             setHospitals(hospData as HospitalRecord[]);
             setFilteredHospitals(hospData as HospitalRecord[]);
@@ -91,12 +91,12 @@ export default function SuperAdminDashboard() {
             setIsLoading(true);
             try {
                 // Fetch Stats
-                const { data: statsData, error: statsError } = await supabase.rpc("get_super_admin_stats");
+                const { data: statsData, error: statsError } = await (supabase.rpc as any)("get_super_admin_stats");
                 if (statsError) throw statsError;
                 setStats(statsData as SuperAdminStats);
 
                 // Fetch Hospitals
-                const { data: hospData, error: hospError } = await supabase.rpc("get_super_admin_hospitals");
+                const { data: hospData, error: hospError } = await (supabase.rpc as any)("get_super_admin_hospitals");
                 if (hospError) throw hospError;
                 setHospitals(hospData as HospitalRecord[]);
                 setFilteredHospitals(hospData as HospitalRecord[]);
@@ -131,7 +131,7 @@ export default function SuperAdminDashboard() {
 
     const handleUpdateStatus = async (hospitalId: string, newStatus: string) => {
         try {
-            const { error } = await supabase.rpc("update_hospital_status", {
+            const { error } = await (supabase.rpc as any)("update_hospital_status", {
                 target_org_id: hospitalId,
                 new_status: newStatus,
             });
@@ -157,7 +157,7 @@ export default function SuperAdminDashboard() {
         setIsDeleting(true);
 
         try {
-            const { error } = await supabase.rpc("delete_hospital", {
+            const { error } = await (supabase.rpc as any)("delete_hospital", {
                 target_org_id: hospitalToDelete.id,
             });
 
