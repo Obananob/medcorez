@@ -134,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         first_name: "Super",
         last_name: "Admin",
         organization_id: null,
-        role: "super_admin",
+        role: mockRole || "super_admin",
       });
     } else {
       // No profile row and not a super admin — sign out to prevent crash
