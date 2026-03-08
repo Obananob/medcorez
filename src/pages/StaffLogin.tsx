@@ -115,7 +115,7 @@ export default function StaffLogin() {
                     .eq("id", userData.user.id)
                     .single();
 
-                if (profileData && profileData.organization_id !== hospitalId) {
+                if (!hospitalId || !profileData || profileData.organization_id !== hospitalId) {
                     await supabase.auth.signOut();
                     toast({
                         title: "Access Denied",

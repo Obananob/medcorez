@@ -245,7 +245,7 @@ const Auth = () => {
           // We won't block the actual registration, just proceed without logo
         } else {
           const { data: publicUrlData } = supabase.storage
-            .from('logos')
+            .from('organization-logos')
             .getPublicUrl(filePath);
 
           uploadedLogoUrl = publicUrlData.publicUrl;

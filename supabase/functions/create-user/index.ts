@@ -31,6 +31,37 @@ serve(async (req) => {
       },
     });
 
+    // ── AUTH CHECK: Verify caller is authenticated ──
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user: caller }, error: callerError } = await supabaseAdmin.auth.getUser(token);
+    if (callerError || !caller) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ── ROLE CHECK: Verify caller is an admin ──
+    const { data: hasAdmin } = await supabaseAdmin.rpc("has_role", {
+      _user_id: caller.id,
+      _role: "admin",
+    });
+
+    if (!hasAdmin) {
+      return new Response(
+        JSON.stringify({ error: "Only admins can create staff accounts" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const { email, password, first_name, last_name, role, organization_id }: CreateUserRequest = await req.json();
 
     // Validate required fields
@@ -41,13 +72,36 @@ serve(async (req) => {
       );
     }
 
-    console.log(`Creating user: ${email} with role: ${role} for org: ${organization_id}`);
+    // ── ORG CHECK: Ensure the caller belongs to the same organization ──
+    const { data: callerProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("organization_id")
+      .eq("id", caller.id)
+      .single();
+
+    if (!callerProfile || callerProfile.organization_id !== organization_id) {
+      return new Response(
+        JSON.stringify({ error: "Cannot create users in a different organization" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ── ROLE VALIDATION: Only allow valid app roles ──
+    const allowedRoles = ["admin", "doctor", "nurse", "receptionist", "pharmacist", "lab_scientist"];
+    if (!allowedRoles.includes(role)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid role specified" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    console.log(`Creating user: ${email} with role: ${role} for org: ${organization_id} by admin: ${caller.id}`);
 
     // Create user in Auth with email auto-verified
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email,
       password,
-      email_confirm: true, // Auto-verify email
+      email_confirm: true,
       user_metadata: {
         first_name,
         last_name,
@@ -79,7 +133,6 @@ serve(async (req) => {
 
     if (profileError) {
       console.error("Profile error:", profileError);
-      // If profile creation fails, delete the auth user
       await supabaseAdmin.auth.admin.deleteUser(userId);
       return new Response(
         JSON.stringify({ error: "Failed to create profile: " + profileError.message }),
@@ -98,7 +151,6 @@ serve(async (req) => {
 
     if (roleError) {
       console.error("Role error:", roleError);
-      // Rollback: delete profile and auth user
       await supabaseAdmin.from("profiles").delete().eq("id", userId);
       await supabaseAdmin.auth.admin.deleteUser(userId);
       return new Response(
@@ -124,7 +176,6 @@ serve(async (req) => {
 
     if (staffError) {
       console.error("Staff error:", staffError);
-      // Rollback: delete user_role, profile, and auth user
       await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
       await supabaseAdmin.from("profiles").delete().eq("id", userId);
       await supabaseAdmin.auth.admin.deleteUser(userId);
