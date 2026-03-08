@@ -3,45 +3,65 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Cross, Loader2, ArrowLeft, MailCheck } from "lucide-react";
+import { Cross, Loader2, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 
-const emailSchema = z.string().email("Please enter a valid email address");
+const resetSchema = z.object({
+  email: z.string().email("Please enter a valid email address"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords do not match",
+  path: ["confirmPassword"],
+});
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setErrors({});
 
-    const validation = emailSchema.safeParse(email);
+    const validation = resetSchema.safeParse({ email, password, confirmPassword });
     if (!validation.success) {
-      setError(validation.error.errors[0].message);
+      const fieldErrors: Record<string, string> = {};
+      validation.error.errors.forEach((err) => {
+        if (err.path[0]) {
+          fieldErrors[err.path[0] as string] = err.message;
+        }
+      });
+      setErrors(fieldErrors);
       return;
     }
 
     setIsLoading(true);
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+      const { data, error } = await supabase.functions.invoke("public-reset-password", {
+        body: { email, new_password: password },
       });
 
-      if (resetError) {
+      if (error) {
         toast({
           title: "Error",
-          description: resetError.message,
+          description: "An error occurred. Please try again.",
           variant: "destructive",
         });
       } else {
-        setSent(true);
+        setSuccess(true);
+        toast({
+          title: "Password Updated",
+          description: "Your password has been changed successfully.",
+        });
       }
     } catch {
       toast({
@@ -64,24 +84,24 @@ export default function ForgotPassword() {
             </div>
           </div>
           <CardTitle className="text-2xl font-bold">
-            {sent ? "Check your email" : "Forgot Password"}
+            {success ? "Password Changed" : "Reset Password"}
           </CardTitle>
           <CardDescription className="mt-2">
-            {sent
-              ? "We've sent a password reset link to your email address."
-              : "Enter your email and we'll send you a reset link."}
+            {success
+              ? "You can now sign in with your new password."
+              : "Enter your email and choose a new password."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {sent ? (
+          {success ? (
             <div className="space-y-6 text-center">
               <div className="flex justify-center">
                 <div className="h-16 w-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center">
-                  <MailCheck className="h-8 w-8 text-green-600 dark:text-green-400" />
+                  <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" />
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                If an account exists for <span className="font-medium text-foreground">{email}</span>, you'll receive an email shortly. Check your spam folder if you don't see it.
+                Your password has been updated for <span className="font-medium text-foreground">{email}</span>.
               </p>
               <Button variant="outline" className="w-full" asChild>
                 <Link to="/auth?tab=login">
@@ -103,16 +123,40 @@ export default function ForgotPassword() {
                   required
                   disabled={isLoading}
                 />
-                {error && <p className="text-sm text-destructive">{error}</p>}
+                {errors.email && <p className="text-sm text-destructive">{errors.email}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="newPassword">New Password</Label>
+                <PasswordInput
+                  id="newPassword"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+                {errors.password && <p className="text-sm text-destructive">{errors.password}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirmPassword">Confirm Password</Label>
+                <PasswordInput
+                  id="confirmPassword"
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+                {errors.confirmPassword && <p className="text-sm text-destructive">{errors.confirmPassword}</p>}
               </div>
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Sending...
+                    Resetting...
                   </>
                 ) : (
-                  "Send Reset Link"
+                  "Reset Password"
                 )}
               </Button>
               <Button variant="ghost" className="w-full" asChild>
