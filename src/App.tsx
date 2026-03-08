@@ -146,6 +146,7 @@ const App = () => (
                       </ProtectedLayout>
                     </ProtectedRoute>
                   }
+                />
                 <Route
                   path="/lab-workspace"
                   element={
