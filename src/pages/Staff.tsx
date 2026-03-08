@@ -238,7 +238,7 @@ const Staff = () => {
       toast.success("Password reset successfully");
     },
     onError: (error) => {
-      toast.error("Failed to reset password: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
