@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 interface Profile {
   id: string;
@@ -16,10 +16,23 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
+  isSuperAdmin: boolean;
+  mockRole: string | null;
+  setMockRole: (role: string | null) => void;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, metadata?: { first_name?: string; last_name?: string }) => Promise<{ error: Error | null; data: { user: User | null } | null }>;
   signOut: () => Promise<void>;
-  registerHospital: (hospitalName: string, userId: string, firstName: string, lastName: string) => Promise<{ error: Error | null }>;
+  registerHospital: (
+    hospitalName: string,
+    userId: string,
+    firstName: string,
+    lastName: string,
+    address?: string,
+    phone?: string,
+    hospitalType?: string,
+    primaryColor?: string,
+    logoUrl?: string
+  ) => Promise<{ data: any; error: Error | null }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,6 +42,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  // Initialize mockRole from localStorage if available
+  const [mockRole, setMockRoleState] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("superAdminMockRole");
+    }
+    return null;
+  });
+
+  const setMockRole = (role: string | null) => {
+    setMockRoleState(role);
+    if (role) {
+      localStorage.setItem("superAdminMockRole", role);
+    } else {
+      localStorage.removeItem("superAdminMockRole");
+    }
+
+    // Force a profile refetch so the injected role applies instantly
+    if (user) {
+      fetchProfile(user.id);
+    }
+  };
 
   useEffect(() => {
     // Set up auth state listener FIRST
@@ -36,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
-        
+
         // Defer profile fetch to avoid deadlock
         if (session?.user) {
           setTimeout(() => {
@@ -62,6 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fetchProfile = async (userId: string) => {
+    // Check super admin status first
+    const { data: superAdminData } = await supabase
+      .from("super_admins")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const isSA = !!superAdminData;
+    setIsSuperAdmin(isSA);
+
     const { data, error } = await supabase
       .from("profiles")
       .select("*")
@@ -69,7 +115,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .single();
 
     if (!error && data) {
+      // Overwrite role if they are a super admin and have chosen a mock string
+      if (isSA && mockRole) {
+        data.role = mockRole;
+      }
       setProfile(data);
+    } else {
+      // No profile row exists for this auth user — sign out to prevent crash
+      await supabase.auth.signOut();
+      setUser(null);
+      setSession(null);
+      setProfile(null);
+      toast.error("Account setup incomplete. Please contact your administrator.");
     }
   };
 
@@ -87,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     metadata?: { first_name?: string; last_name?: string }
   ) => {
     const redirectUrl = `${window.location.origin}/`;
-    
+
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -110,21 +167,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hospitalName: string,
     userId: string,
     firstName: string,
-    lastName: string
+    lastName: string,
+    address?: string,
+    phone?: string,
+    hospitalType?: string,
+    primaryColor?: string,
+    logoUrl?: string
   ) => {
-    const { error } = await supabase.rpc("register_hospital", {
+    const { data, error } = await supabase.rpc("register_hospital", {
       hospital_name: hospitalName,
       user_id: userId,
       first_name: firstName,
       last_name: lastName,
+      p_address: address,
+      p_phone: phone,
+      p_hospital_type: hospitalType,
+      p_primary_color: primaryColor,
+      p_logo_url: logoUrl
     });
-    
+
     if (!error) {
       // Fetch the newly created profile
       await fetchProfile(userId);
     }
-    
-    return { error };
+
+    return { data, error };
   };
 
   return (
@@ -134,6 +201,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         loading,
+        isSuperAdmin,
+        mockRole,
+        setMockRole,
         signIn,
         signUp,
         signOut,

@@ -3,10 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { 
-  Stethoscope, 
-  Users, 
-  Clock, 
+import {
+  Stethoscope,
+  Users,
+  Clock,
   AlertTriangle,
   CheckCircle,
   Activity
@@ -36,6 +36,7 @@ export function DoctorDashboard() {
   const { data: patientQueue, isLoading: loadingQueue } = useQuery({
     queryKey: ["doctor-patient-queue", user?.id],
     queryFn: async () => {
+      if (!user?.id) return [];
       const { data, error } = await supabase
         .from("appointments")
         .select(`
@@ -60,6 +61,7 @@ export function DoctorDashboard() {
   const { data: priorityAlerts, isLoading: loadingAlerts } = useQuery({
     queryKey: ["doctor-priority-alerts", user?.id],
     queryFn: async () => {
+      if (!user?.id) return [];
       // Get today's appointments for this doctor with vitals
       const { data: appointments, error: aptError } = await supabase
         .from("appointments")
@@ -72,7 +74,7 @@ export function DoctorDashboard() {
         .in("status", ["waiting", "in_progress"])
         .gte("appointment_date", startOfDay(today).toISOString())
         .lte("appointment_date", endOfDay(today).toISOString());
-      
+
       if (aptError) throw aptError;
       if (!appointments?.length) return [];
 
@@ -81,7 +83,7 @@ export function DoctorDashboard() {
         .from("vitals")
         .select("*")
         .in("appointment_id", appointments.map(a => a.id));
-      
+
       if (vitalsError) throw vitalsError;
 
       // Filter for dangerous vitals
@@ -96,7 +98,7 @@ export function DoctorDashboard() {
       vitals?.forEach(v => {
         const apt = appointments.find(a => a.id === v.appointment_id);
         if (!apt) return;
-        
+
         const patientName = `${apt.patients?.first_name} ${apt.patients?.last_name}`;
 
         // High fever (>38.5°C or >101.3°F)
@@ -153,18 +155,19 @@ export function DoctorDashboard() {
   const { data: todayStats, isLoading: loadingStats } = useQuery({
     queryKey: ["doctor-today-stats", user?.id],
     queryFn: async () => {
+      if (!user?.id) return { completed: 0, pending: 0 };
       const { data, error } = await supabase
         .from("appointments")
         .select("status")
         .eq("doctor_id", user?.id)
         .gte("appointment_date", startOfDay(today).toISOString())
         .lte("appointment_date", endOfDay(today).toISOString());
-      
+
       if (error) throw error;
-      
+
       const completed = data?.filter(a => a.status === "completed").length || 0;
       const pending = data?.filter(a => a.status === "waiting" || a.status === "in_progress").length || 0;
-      
+
       return { completed, pending };
     },
     enabled: !!user?.id,
@@ -175,7 +178,7 @@ export function DoctorDashboard() {
       .from("appointments")
       .update({ status: "in_progress" })
       .eq("id", appointmentId);
-    
+
     if (error) {
       toast.error("Failed to start consultation");
       return;
@@ -290,19 +293,18 @@ export function DoctorDashboard() {
             ) : priorityAlerts && priorityAlerts.length > 0 ? (
               <div className="space-y-3">
                 {priorityAlerts.map((alert, idx) => (
-                  <div 
-                    key={idx} 
-                    className={`p-3 rounded-lg border ${
-                      alert.severity === "critical" 
-                        ? "bg-destructive/10 border-destructive/30" 
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-lg border ${alert.severity === "critical"
+                        ? "bg-destructive/10 border-destructive/30"
                         : "bg-warning/10 border-warning/30"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-medium text-foreground text-sm">
                         {alert.patientName}
                       </span>
-                      <Badge 
+                      <Badge
                         variant={alert.severity === "critical" ? "destructive" : "outline"}
                         className={alert.severity === "critical" ? "" : "border-warning text-warning"}
                       >
@@ -312,9 +314,9 @@ export function DoctorDashboard() {
                     <p className="text-sm text-muted-foreground">
                       {alert.alertType}: <span className="font-medium">{alert.value}</span>
                     </p>
-                    <Button 
-                      size="sm" 
-                      variant="ghost" 
+                    <Button
+                      size="sm"
+                      variant="ghost"
                       className="mt-2 h-7 text-xs"
                       onClick={() => startConsultation(alert.appointmentId)}
                     >
@@ -324,7 +326,7 @@ export function DoctorDashboard() {
                 ))}
               </div>
             ) : (
-              <EmptyState 
+              <EmptyState
                 icon={Activity}
                 title="No Alerts"
                 description="All patients have normal vitals."
@@ -400,7 +402,7 @@ export function DoctorDashboard() {
                 ))}
               </div>
             ) : (
-              <EmptyState 
+              <EmptyState
                 icon={Stethoscope}
                 title="No Patients Waiting"
                 description="Your queue is clear. Great job!"

@@ -98,7 +98,13 @@ serve(async (req) => {
 
     if (roleError) {
       console.error("Role error:", roleError);
-      // Role assignment failed but user/profile created - log but continue
+      // Rollback: delete profile and auth user
+      await supabaseAdmin.from("profiles").delete().eq("id", userId);
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      return new Response(
+        JSON.stringify({ error: "Failed to assign role" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // Create staff record
@@ -118,6 +124,14 @@ serve(async (req) => {
 
     if (staffError) {
       console.error("Staff error:", staffError);
+      // Rollback: delete user_role, profile, and auth user
+      await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
+      await supabaseAdmin.from("profiles").delete().eq("id", userId);
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      return new Response(
+        JSON.stringify({ error: "Failed to create staff record" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     console.log(`User ${email} created successfully`);
@@ -126,7 +140,7 @@ serve(async (req) => {
       JSON.stringify({ 
         success: true, 
         user_id: userId,
-        staff_id: staffData?.id,
+        staff_id: staffData.id,
         message: "User created successfully" 
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }

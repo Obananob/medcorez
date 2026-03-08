@@ -31,15 +31,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { 
-  Settings as SettingsIcon, 
-  Building, 
-  Globe, 
-  Save, 
-  Loader2, 
-  Camera, 
-  ImageIcon, 
-  Moon, 
+import {
+  Settings as SettingsIcon,
+  Building,
+  Globe,
+  Save,
+  Loader2,
+  Camera,
+  ImageIcon,
+  Moon,
   Sun,
   Crown,
   Users,
@@ -92,6 +92,7 @@ const Settings = () => {
     currency_symbol: "$",
     timezone: "UTC",
     logo_url: "",
+    primary_color: "#2E75B6",
   });
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -149,6 +150,7 @@ const Settings = () => {
         currency_symbol: organization.currency_symbol || "$",
         timezone: organization.timezone || "UTC",
         logo_url: organization.logo_url || "",
+        primary_color: organization.primary_color || "#2E75B6",
       });
     }
   }, [organization]);
@@ -217,7 +219,7 @@ const Settings = () => {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!profile?.organization_id) throw new Error("No organization");
-      
+
       const { error } = await supabase
         .from("organizations")
         .update({
@@ -227,6 +229,7 @@ const Settings = () => {
           support_email: formData.support_email || null,
           currency_symbol: formData.currency_symbol,
           timezone: formData.timezone,
+          primary_color: formData.primary_color,
         })
         .eq("id", profile.organization_id);
 
@@ -264,67 +267,68 @@ const Settings = () => {
       </div>
 
       <div className="space-y-6 max-w-4xl">
-          {/* Organization Profile */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building className="h-5 w-5" />
-                Organization Profile
-              </CardTitle>
-              <CardDescription>
-                These details will appear on receipts and official documents
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Logo Upload */}
-              <div className="space-y-2">
-                <Label>Hospital Logo</Label>
-                <div className="flex items-center gap-4">
-                  <div 
-                    className="relative w-24 h-24 rounded-lg border-2 border-dashed border-muted-foreground/25 flex items-center justify-center overflow-hidden bg-muted/50 cursor-pointer hover:border-primary/50 transition-colors"
-                    onClick={() => logoInputRef.current?.click()}
-                  >
-                    {formData.logo_url ? (
-                      <img 
-                        src={formData.logo_url} 
-                        alt="Hospital Logo" 
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                    )}
-                    {uploadingLogo && (
-                      <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                      </div>
-                    )}
-                    <div className="absolute bottom-1 right-1 p-1.5 bg-primary rounded-full">
-                      <Camera className="h-3 w-3 text-primary-foreground" />
+        {/* Organization Profile */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Building className="h-5 w-5" />
+              Organization Profile
+            </CardTitle>
+            <CardDescription>
+              These details will appear on receipts and official documents
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Logo Upload */}
+            <div className="space-y-2">
+              <Label>Hospital Logo</Label>
+              <div className="flex items-center gap-4">
+                <div
+                  className="relative w-24 h-24 rounded-lg border-2 border-dashed border-muted-foreground/25 flex items-center justify-center overflow-hidden bg-muted/50 cursor-pointer hover:border-primary/50 transition-colors"
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  {formData.logo_url ? (
+                    <img
+                      src={formData.logo_url}
+                      alt="Hospital Logo"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="h-8 w-8 text-muted-foreground" />
+                  )}
+                  {uploadingLogo && (
+                    <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
+                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     </div>
-                  </div>
-                  <input
-                    ref={logoInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleLogoUpload}
-                  />
-                  <div className="text-sm text-muted-foreground">
-                    <p>Click to upload your hospital logo</p>
-                    <p>PNG, JPG up to 2MB</p>
+                  )}
+                  <div className="absolute bottom-1 right-1 p-1.5 bg-primary rounded-full">
+                    <Camera className="h-3 w-3 text-primary-foreground" />
                   </div>
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="name">Hospital Name</Label>
-                <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="City General Hospital"
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleLogoUpload}
                 />
+                <div className="text-sm text-muted-foreground">
+                  <p>Click to upload your hospital logo</p>
+                  <p>PNG, JPG up to 2MB</p>
+                </div>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="name">Hospital Name</Label>
+              <Input
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="City General Hospital"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="address">Address</Label>
                 <Textarea
@@ -335,259 +339,280 @@ const Settings = () => {
                   rows={3}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Contact Phone</Label>
+              <div className="space-y-2">
+                <Label htmlFor="primaryColor">Theme Color</Label>
+                <div className="flex gap-3">
                   <Input
-                    id="phone"
-                    value={formData.contact_phone}
-                    onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                    placeholder="+1 (555) 123-4567"
+                    id="primaryColor"
+                    type="color"
+                    value={formData.primary_color}
+                    onChange={(e) => setFormData({ ...formData, primary_color: e.target.value })}
+                    className="w-16 h-10 p-1 cursor-pointer"
+                  />
+                  <Input
+                    type="text"
+                    value={formData.primary_color.toUpperCase()}
+                    onChange={(e) => setFormData({ ...formData, primary_color: e.target.value })}
+                    className="flex-1 font-mono uppercase"
+                    placeholder="#000000"
+                    maxLength={7}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Support Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={formData.support_email}
-                    onChange={(e) => setFormData({ ...formData, support_email: e.target.value })}
-                    placeholder="support@hospital.com"
-                  />
-                </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="phone">Contact Phone</Label>
+                <Input
+                  id="phone"
+                  value={formData.contact_phone}
+                  onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
+                  placeholder="+1 (555) 123-4567"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="email">Support Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={formData.support_email}
+                  onChange={(e) => setFormData({ ...formData, support_email: e.target.value })}
+                  placeholder="support@hospital.com"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-          {/* Localization */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5" />
-                Localization & Preferences
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Country</Label>
-                  <Select
-                    value={formData.country}
-                    onValueChange={handleCountryChange}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {COUNTRIES.map((country) => (
-                        <SelectItem key={country.code} value={country.code}>
-                          {country.name} ({country.currency})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Timezone</Label>
-                  <Select
-                    value={formData.timezone}
-                    onValueChange={(value) => setFormData({ ...formData, timezone: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TIMEZONES.map((tz) => (
-                        <SelectItem key={tz.value} value={tz.value}>
-                          {tz.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-muted/50 border">
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-medium">Currency:</span> {formData.currency_symbol} (based on selected country)
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Subscription & Plan */}
-          <Card className={isPremium ? "border-amber-500/50" : ""}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <Crown className={`h-5 w-5 ${isPremium ? "text-amber-500" : "text-muted-foreground"}`} />
-                  Subscription & Plan
-                </CardTitle>
-                <Badge 
-                  variant={isPremium ? "default" : "secondary"}
-                  className={isPremium ? "bg-gradient-to-r from-amber-500 to-amber-600" : ""}
+        {/* Localization */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-5 w-5" />
+              Localization & Preferences
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Country</Label>
+                <Select
+                  value={formData.country}
+                  onValueChange={handleCountryChange}
                 >
-                  {isPremium ? "Premium" : "Free Plan"}
-                </Badge>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COUNTRIES.map((country) => (
+                      <SelectItem key={country.code} value={country.code}>
+                        {country.name} ({country.currency})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <CardDescription>
-                Manage your subscription and view usage
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Current Plan Status */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
-                  <div className="flex items-center gap-3">
-                    <Users className="h-5 w-5 text-primary" />
-                    <div>
-                      <p className="font-medium text-foreground">Patient Records</p>
-                      <p className="text-sm text-muted-foreground">
-                        {isPremium 
-                          ? "Unlimited patients" 
-                          : `${patientCount} of ${patientLimit} used`}
-                      </p>
-                    </div>
-                  </div>
-                  {isFreemium && (
-                    <span className="text-sm font-medium text-muted-foreground">
-                      {remainingPatients} remaining
-                    </span>
-                  )}
-                </div>
-
-                {isFreemium && (
-                  <Progress 
-                    value={(patientCount / patientLimit) * 100} 
-                    className="h-2"
-                  />
-                )}
+              <div className="space-y-2">
+                <Label>Timezone</Label>
+                <Select
+                  value={formData.timezone}
+                  onValueChange={(value) => setFormData({ ...formData, timezone: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TIMEZONES.map((tz) => (
+                      <SelectItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/50 border">
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium">Currency:</span> {formData.currency_symbol} (based on selected country)
+              </p>
+            </div>
+          </CardContent>
+        </Card>
 
-              {/* Premium Features List */}
-              {isFreemium && (
-                <div className="space-y-3">
-                  <p className="text-sm font-medium text-muted-foreground">
-                    Upgrade to Premium to unlock:
-                  </p>
-                  <div className="grid gap-2">
-                    <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
-                      <Users className="h-4 w-4 text-primary" />
-                      <span className="text-sm">Unlimited patient records</span>
-                    </div>
-                    <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
-                      <BarChart3 className="h-4 w-4 text-primary" />
-                      <span className="text-sm">Analytics dashboard</span>
-                    </div>
-                    <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
-                      <Wallet className="h-4 w-4 text-primary" />
-                      <span className="text-sm">Finance & billing management</span>
-                    </div>
-                    <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
-                      <Package className="h-4 w-4 text-primary" />
-                      <span className="text-sm">Advanced inventory tracking</span>
-                    </div>
-                  </div>
-
-                  <Button className="w-full gap-2 mt-4" onClick={() => setShowUpgradeModal(true)}>
-                    <Sparkles className="h-4 w-4" />
-                    Upgrade to Premium
-                  </Button>
-                </div>
-              )}
-
-              {/* Premium Status */}
-              {isPremium && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
-                    <Check className="h-4 w-4" />
-                    <span>All premium features unlocked</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Check className="h-3 w-3" />
-                      Unlimited patients
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Check className="h-3 w-3" />
-                      Analytics dashboard
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Check className="h-3 w-3" />
-                      Finance management
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Check className="h-3 w-3" />
-                      Advanced inventory
-                    </div>
-                  </div>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="mt-4 text-destructive border-destructive/30 hover:bg-destructive/10"
-                    onClick={() => setShowDowngradeDialog(true)}
-                  >
-                    <AlertTriangle className="h-4 w-4 mr-2" />
-                    Downgrade to Free Plan
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Appearance */}
-          <Card>
-            <CardHeader>
+        {/* Subscription & Plan */}
+        <Card className={isPremium ? "border-amber-500/50" : ""}>
+          <CardHeader>
+            <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
-                {theme === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-                Appearance
+                <Crown className={`h-5 w-5 ${isPremium ? "text-amber-500" : "text-muted-foreground"}`} />
+                Subscription & Plan
               </CardTitle>
-              <CardDescription>
-                Customize how MedCore looks on your device
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              <Badge
+                variant={isPremium ? "default" : "secondary"}
+                className={isPremium ? "bg-gradient-to-r from-amber-500 to-amber-600" : ""}
+              >
+                {isPremium ? "Premium" : "Free Plan"}
+              </Badge>
+            </div>
+            <CardDescription>
+              Manage your subscription and view usage
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* Current Plan Status */}
+            <div className="space-y-4">
               <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
                 <div className="flex items-center gap-3">
-                  {theme === "dark" ? (
-                    <Moon className="h-5 w-5 text-primary" />
-                  ) : (
-                    <Sun className="h-5 w-5 text-primary" />
-                  )}
+                  <Users className="h-5 w-5 text-primary" />
                   <div>
-                    <p className="font-medium text-foreground">Dark Mode</p>
+                    <p className="font-medium text-foreground">Patient Records</p>
                     <p className="text-sm text-muted-foreground">
-                      {theme === "dark" ? "Currently using dark theme" : "Currently using light theme"}
+                      {isPremium
+                        ? "Unlimited patients"
+                        : `${patientCount} of ${patientLimit} used`}
                     </p>
                   </div>
                 </div>
-                <Switch
-                  checked={theme === "dark"}
-                  onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
-                />
+                {isFreemium && (
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {remainingPatients} remaining
+                  </span>
+                )}
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Save Button */}
-          <Button
-            size="lg"
-            className="w-full"
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending}
-          >
-            {saveMutation.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <Save className="h-4 w-4 mr-2" />
-                Save Changes
-              </>
+              {isFreemium && (
+                <Progress
+                  value={(patientCount / patientLimit) * 100}
+                  className="h-2"
+                />
+              )}
+            </div>
+
+            {/* Premium Features List */}
+            {isFreemium && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium text-muted-foreground">
+                  Upgrade to Premium to unlock:
+                </p>
+                <div className="grid gap-2">
+                  <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
+                    <Users className="h-4 w-4 text-primary" />
+                    <span className="text-sm">Unlimited patient records</span>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
+                    <BarChart3 className="h-4 w-4 text-primary" />
+                    <span className="text-sm">Analytics dashboard</span>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
+                    <Wallet className="h-4 w-4 text-primary" />
+                    <span className="text-sm">Finance & billing management</span>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 rounded-lg border bg-background">
+                    <Package className="h-4 w-4 text-primary" />
+                    <span className="text-sm">Advanced inventory tracking</span>
+                  </div>
+                </div>
+
+                <Button className="w-full gap-2 mt-4" onClick={() => setShowUpgradeModal(true)}>
+                  <Sparkles className="h-4 w-4" />
+                  Upgrade to Premium
+                </Button>
+              </div>
             )}
-          </Button>
-        </div>
+
+            {/* Premium Status */}
+            {isPremium && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
+                  <Check className="h-4 w-4" />
+                  <span>All premium features unlocked</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Check className="h-3 w-3" />
+                    Unlimited patients
+                  </div>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Check className="h-3 w-3" />
+                    Analytics dashboard
+                  </div>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Check className="h-3 w-3" />
+                    Finance management
+                  </div>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Check className="h-3 w-3" />
+                    Advanced inventory
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4 text-destructive border-destructive/30 hover:bg-destructive/10"
+                  onClick={() => setShowDowngradeDialog(true)}
+                >
+                  <AlertTriangle className="h-4 w-4 mr-2" />
+                  Downgrade to Free Plan
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Appearance */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {theme === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+              Appearance
+            </CardTitle>
+            <CardDescription>
+              Customize how MedCore looks on your device
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50 border">
+              <div className="flex items-center gap-3">
+                {theme === "dark" ? (
+                  <Moon className="h-5 w-5 text-primary" />
+                ) : (
+                  <Sun className="h-5 w-5 text-primary" />
+                )}
+                <div>
+                  <p className="font-medium text-foreground">Dark Mode</p>
+                  <p className="text-sm text-muted-foreground">
+                    {theme === "dark" ? "Currently using dark theme" : "Currently using light theme"}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={theme === "dark"}
+                onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Save Button */}
+        <Button
+          size="lg"
+          className="w-full"
+          onClick={() => saveMutation.mutate()}
+          disabled={saveMutation.isPending}
+        >
+          {saveMutation.isPending ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Saving...
+            </>
+          ) : (
+            <>
+              <Save className="h-4 w-4 mr-2" />
+              Save Changes
+            </>
+          )}
+        </Button>
+      </div>
 
       <UpgradeModal
         open={showUpgradeModal}

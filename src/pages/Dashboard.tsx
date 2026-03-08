@@ -22,7 +22,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const userRole = profile?.role || "admin";
-  
+
   // Triage modal state
   const [triageOpen, setTriageOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
@@ -115,6 +115,43 @@ const Dashboard = () => {
     enabled: userRole === "admin",
   });
 
+  // Nurse's triage queue - all today's appointments with status sorting
+  const { data: nurseAppointments, isLoading: loadingNurseApts } = useQuery({
+    queryKey: ["nurse-triage-queue"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("appointments")
+        .select(`
+          id,
+          appointment_date,
+          reason_for_visit,
+          status,
+          patients (id, first_name, last_name, dob, gender, phone),
+          doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
+        `)
+        .gte("appointment_date", startOfDay(today).toISOString())
+        .lte("appointment_date", endOfDay(today).toISOString())
+        .order("appointment_date", { ascending: true });
+      if (error) throw error;
+
+      // Sort by status priority: scheduled -> waiting -> in_progress -> completed
+      const statusOrder: Record<string, number> = {
+        scheduled: 0,
+        waiting: 1,
+        in_progress: 2,
+        completed: 3,
+      };
+
+      return (data || []).sort((a, b) => {
+        const orderA = statusOrder[a.status || "scheduled"] ?? 4;
+        const orderB = statusOrder[b.status || "scheduled"] ?? 4;
+        if (orderA !== orderB) return orderA - orderB;
+        return new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime();
+      });
+    },
+    enabled: userRole === "nurse",
+  });
+
   // Render role-based dashboard using switch-case
   const renderDashboard = () => {
     switch (userRole) {
@@ -146,7 +183,7 @@ const Dashboard = () => {
       .from("appointments")
       .update({ status: "in_progress" })
       .eq("id", appointmentId);
-    
+
     if (error) {
       toast.error("Failed to start consultation");
       return;
@@ -154,42 +191,6 @@ const Dashboard = () => {
     navigate(`/consultation/${appointmentId}`);
   };
 
-  // Nurse's triage queue - all today's appointments with status sorting
-  const { data: nurseAppointments, isLoading: loadingNurseApts } = useQuery({
-    queryKey: ["nurse-triage-queue"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`
-          id,
-          appointment_date,
-          reason_for_visit,
-          status,
-          patients (id, first_name, last_name, dob, gender, phone),
-          doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
-        `)
-        .gte("appointment_date", startOfDay(today).toISOString())
-        .lte("appointment_date", endOfDay(today).toISOString())
-        .order("appointment_date", { ascending: true });
-      if (error) throw error;
-      
-      // Sort by status priority: scheduled -> waiting -> in_progress -> completed
-      const statusOrder: Record<string, number> = {
-        scheduled: 0,
-        waiting: 1,
-        in_progress: 2,
-        completed: 3,
-      };
-      
-      return (data || []).sort((a, b) => {
-        const orderA = statusOrder[a.status || "scheduled"] ?? 4;
-        const orderB = statusOrder[b.status || "scheduled"] ?? 4;
-        if (orderA !== orderB) return orderA - orderB;
-        return new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime();
-      });
-    },
-    enabled: userRole === "nurse",
-  });
   const calculateAge = (dob: string | null) => {
     if (!dob) return "N/A";
     return differenceInYears(new Date(), new Date(dob));

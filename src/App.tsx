@@ -12,7 +12,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
 import Auth from "./pages/Auth";
-import Register from "./pages/Register";
+import StaffLogin from "./pages/StaffLogin";
 import NotFound from "./pages/NotFound";
 import Patients from "./pages/Patients";
 import PatientProfile from "./pages/PatientProfile";
@@ -24,129 +24,145 @@ import Finance from "./pages/Finance";
 import Settings from "./pages/Settings";
 import LabWorkspace from "./pages/LabWorkspace";
 import { ProtectedLayout } from "./components/ProtectedLayout";
+import { SuperAdminRoute } from "./components/SuperAdminRoute";
+import { SuperAdminLayout } from "./components/SuperAdminLayout";
+import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <AuthProvider>
-            <Routes>
-              <Route path="/" element={<PublicRoute><Landing /></PublicRoute>} />
-              <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
-              <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-              <Route
-                path="/dashboard"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Dashboard />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/patients"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Patients />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/patients/:id"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <PatientProfile />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/staff"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Staff />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/appointments"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Appointments />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/consultation/:appointmentId"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Consultation />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/inventory"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Inventory />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/finance"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Finance />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <Settings />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/lab-workspace"
-                element={
-                  <ProtectedRoute>
-                    <ProtectedLayout>
-                      <LabWorkspace />
-                    </ProtectedLayout>
-                  </ProtectedRoute>
-                }
-              />
-              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <AuthProvider>
+            <ThemeProvider>
+              <Routes>
+                <Route path="/" element={<PublicRoute><Landing /></PublicRoute>} />
+                <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
+                <Route path="/register" element={<PublicRoute><Auth /></PublicRoute>} />
+                <Route path="/h/:slug/login" element={<PublicRoute><StaffLogin /></PublicRoute>} />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Dashboard />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/patients"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Patients />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/patients/:id"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <PatientProfile />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/staff"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Staff />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/appointments"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Appointments />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/consultation/:appointmentId"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Consultation />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/inventory"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Inventory />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/finance"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Finance />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Settings />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/lab-workspace"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <LabWorkspace />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Super Admin Routes */}
+                <Route
+                  path="/super-admin"
+                  element={
+                    <SuperAdminRoute>
+                      <SuperAdminLayout>
+                        <SuperAdminDashboard />
+                      </SuperAdminLayout>
+                    </SuperAdminRoute>
+                  }
+                />
+
+                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+              </Routes>
+            </ThemeProvider>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>
-    </ThemeProvider>
-  </QueryClientProvider>
-</ErrorBoundary>
+    </QueryClientProvider>
+  </ErrorBoundary>
 );
 
 export default App;
