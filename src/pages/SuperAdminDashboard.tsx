@@ -71,11 +71,11 @@ export default function SuperAdminDashboard() {
     const refreshData = async () => {
         setIsLoading(true);
         try {
-            const { data: statsData, error: statsError } = await supabase.rpc("get_super_admin_stats");
+            const { data: statsData, error: statsError } = await (supabase.rpc as any)("get_super_admin_stats");
             if (statsError) throw statsError;
             setStats(statsData as SuperAdminStats);
 
-            const { data: hospData, error: hospError } = await supabase.rpc("get_super_admin_hospitals");
+            const { data: hospData, error: hospError } = await (supabase.rpc as any)("get_super_admin_hospitals");
             if (hospError) throw hospError;
             setHospitals(hospData as HospitalRecord[]);
             setFilteredHospitals(hospData as HospitalRecord[]);
