@@ -27,6 +27,8 @@ import { ProtectedLayout } from "./components/ProtectedLayout";
 import { SuperAdminRoute } from "./components/SuperAdminRoute";
 import { SuperAdminLayout } from "./components/SuperAdminLayout";
 import SuperAdminDashboard from "./pages/SuperAdminDashboard";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 
 const App = () => (
   <ErrorBoundary>
@@ -42,6 +44,8 @@ const App = () => (
                 <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
                 <Route path="/register" element={<PublicRoute><Auth /></PublicRoute>} />
                 <Route path="/h/:slug/login" element={<PublicRoute><StaffLogin /></PublicRoute>} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route
                   path="/dashboard"
                   element={

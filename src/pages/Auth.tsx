@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Cross, Loader2, Upload, CheckCircle, Copy, Check } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { PasswordInput } from "@/components/PasswordInput";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -412,13 +413,12 @@ const Auth = () => {
                     <div className="space-y-2">
                       <div className="flex justify-between items-center">
                         <Label htmlFor="loginPassword">Password</Label>
-                        <button type="button" className="text-sm text-primary hover:underline" onClick={(e) => { e.preventDefault(); toast({ description: "Password reset coming soon!" }) }}>
+                        <Link to="/forgot-password" className="text-sm text-primary hover:underline">
                           Forgot password?
-                        </button>
+                        </Link>
                       </div>
-                      <Input
+                      <PasswordInput
                         id="loginPassword"
-                        type="password"
                         placeholder="••••••••"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
@@ -609,9 +609,8 @@ const Auth = () => {
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor="registerPassword">Password</Label>
-                          <Input
+                          <PasswordInput
                             id="registerPassword"
-                            type="password"
                             placeholder="••••••••"
                             value={registerPassword}
                             onChange={(e) => setRegisterPassword(e.target.value)}
@@ -623,9 +622,8 @@ const Auth = () => {
 
                         <div className="space-y-2">
                           <Label htmlFor="confirmPassword">Confirm Password</Label>
-                          <Input
+                          <PasswordInput
                             id="confirmPassword"
-                            type="password"
                             placeholder="••••••••"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
