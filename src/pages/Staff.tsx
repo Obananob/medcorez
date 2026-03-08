@@ -280,7 +280,7 @@ const Staff = () => {
       setDeleteStaff(null);
     },
     onError: (error) => {
-      toast.error("Failed to delete staff: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
