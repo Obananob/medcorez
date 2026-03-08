@@ -859,6 +859,32 @@ export type Database = {
     Functions: {
       delete_hospital: { Args: { target_org_id: string }; Returns: undefined }
       generate_mrn: { Args: { org_id: string }; Returns: string }
+      get_organization_by_slug: {
+        Args: { p_slug: string }
+        Returns: {
+          address: string | null
+          contact_phone: string | null
+          created_at: string
+          currency_symbol: string | null
+          hospital_type: string
+          id: string
+          logo_url: string | null
+          name: string
+          phone: string | null
+          plan: string
+          primary_color: string
+          slug: string
+          status: string
+          support_email: string | null
+          timezone: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "organizations"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       get_super_admin_hospitals: { Args: never; Returns: Json }
       get_super_admin_stats: { Args: never; Returns: Json }
       get_user_organization_id: { Args: { _user_id: string }; Returns: string }
