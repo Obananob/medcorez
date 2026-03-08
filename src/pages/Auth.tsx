@@ -248,11 +248,11 @@ const Auth = () => {
       );
 
       if (hospitalError) {
-        toast({
-          title: "Hospital registration failed",
-          description: hospitalError.message,
-          variant: "destructive",
-        });
+      toast({
+        title: "Hospital registration failed",
+        description: friendlyError(hospitalError),
+        variant: "destructive",
+      });
         setIsLoading(false);
         return;
       }
