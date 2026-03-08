@@ -857,6 +857,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      clear_super_admin_context: { Args: never; Returns: undefined }
       delete_hospital: { Args: { target_org_id: string }; Returns: undefined }
       generate_mrn: { Args: { org_id: string }; Returns: string }
       get_organization_by_slug: {
@@ -918,6 +919,10 @@ export type Database = {
             }
             Returns: string
           }
+      set_super_admin_context: {
+        Args: { target_org_id: string; target_role: string }
+        Returns: undefined
+      }
       update_hospital_status: {
         Args: { new_status: string; target_org_id: string }
         Returns: undefined
