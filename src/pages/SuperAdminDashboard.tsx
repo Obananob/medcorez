@@ -328,9 +328,14 @@ export default function SuperAdminDashboard() {
                                         <TableRow key={hospital.id}>
                                             <TableCell className="font-medium">{hospital.name}</TableCell>
                                             <TableCell>
-                                                <span className="text-xs font-mono bg-secondary px-2 py-1 rounded">
+                                                <a
+                                                    href={`/h/${hospital.slug}/login`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-xs font-mono bg-secondary px-2 py-1 rounded text-primary hover:underline cursor-pointer"
+                                                >
                                                     /h/{hospital.slug}/login
-                                                </span>
+                                                </a>
                                             </TableCell>
                                             <TableCell className="capitalize">{hospital.hospital_type}</TableCell>
                                             <TableCell>{getPlanBadge(hospital.plan)}</TableCell>
