@@ -417,9 +417,8 @@ const Auth = () => {
                           Forgot password?
                         </Link>
                       </div>
-                      <Input
+                      <PasswordInput
                         id="loginPassword"
-                        type="password"
                         placeholder="••••••••"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
