@@ -60,9 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("superAdminMockRole");
     }
 
-    // Force a profile refetch so the injected role applies instantly
+    // Force a profile refetch so the DB-level context applies instantly
     if (user) {
-      fetchProfile(user.id);
+      // Small delay to let the RPC complete before refetching
+      setTimeout(() => fetchProfile(user.id), 300);
     }
   };
 
