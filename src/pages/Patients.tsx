@@ -115,9 +115,13 @@ const Patients = () => {
         .order("created_at", { ascending: false });
 
       if (search) {
-        query = query.or(
-          `first_name.ilike.%${search}%,last_name.ilike.%${search}%,phone.ilike.%${search}%,medical_record_number.ilike.%${search}%`
-        );
+        // Sanitize search input: remove special PostgREST characters
+        const sanitized = search.replace(/[%_\\().,]/g, '').trim();
+        if (sanitized) {
+          query = query.or(
+            `first_name.ilike.%${sanitized}%,last_name.ilike.%${sanitized}%,phone.ilike.%${sanitized}%,medical_record_number.ilike.%${sanitized}%`
+          );
+        }
       }
 
       const { data, error } = await query;

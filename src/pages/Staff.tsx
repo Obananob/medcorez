@@ -82,14 +82,27 @@ interface CreatedCredentials {
   name: string;
 }
 
-// Generate random password like MedCore-X9
+// Generate a strong random password (12 chars total)
 const generatePassword = (): string => {
-  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  let password = "MedCore-";
-  for (let i = 0; i < 4; i++) {
-    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  const upper = "ABCDEFGHJKMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const special = "!@#$%&*";
+  const all = upper + lower + digits + special;
+  
+  // Ensure at least one of each category
+  let password = "";
+  password += upper.charAt(Math.floor(Math.random() * upper.length));
+  password += lower.charAt(Math.floor(Math.random() * lower.length));
+  password += digits.charAt(Math.floor(Math.random() * digits.length));
+  password += special.charAt(Math.floor(Math.random() * special.length));
+  
+  for (let i = 0; i < 8; i++) {
+    password += all.charAt(Math.floor(Math.random() * all.length));
   }
-  return password;
+  
+  // Shuffle the password
+  return password.split('').sort(() => Math.random() - 0.5).join('');
 };
 
 const Staff = () => {
