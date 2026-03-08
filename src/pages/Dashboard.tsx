@@ -15,6 +15,7 @@ import { DoctorDashboard } from "@/components/dashboard/DoctorDashboard";
 import { PharmacistDashboard } from "@/components/dashboard/PharmacistDashboard";
 import { ReceptionistDashboard } from "@/components/dashboard/ReceptionistDashboard";
 import { LabDashboard } from "@/components/dashboard/LabDashboard";
+import { AdminDashboard } from "@/components/dashboard/AdminDashboard";
 
 const Dashboard = () => {
   const today = new Date();
