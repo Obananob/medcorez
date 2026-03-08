@@ -168,13 +168,13 @@ const Dashboard = () => {
         // Nurse dashboard is rendered inline below
         return null;
       default:
-        // Admin dashboard is rendered inline below
-        return null;
+        // Admin dashboard
+        return <AdminDashboard />;
     }
   };
 
-  // Return specialized dashboards for doctor, pharmacist, receptionist, lab_scientist
-  if (userRole === "doctor" || userRole === "pharmacist" || userRole === "receptionist" || userRole === "lab_scientist") {
+  // Return specialized dashboards for doctor, pharmacist, receptionist, lab_scientist, admin
+  if (userRole === "doctor" || userRole === "pharmacist" || userRole === "receptionist" || userRole === "lab_scientist" || userRole === "admin") {
     return renderDashboard();
   }
 
