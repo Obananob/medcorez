@@ -75,12 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(session);
         setUser(session?.user ?? null);
 
-        // Defer profile fetch to avoid deadlock
         if (session?.user) {
-          // If initial session was already handled, this is a subsequent auth event
-          if (initialSessionHandled) {
-            setLoading(true);
-          }
+          // Always keep loading true until profile (and super admin status) is resolved
+          setLoading(true);
           setTimeout(async () => {
             await fetchProfile(session.user.id);
             setLoading(false);
