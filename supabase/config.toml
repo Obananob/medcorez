@@ -1,4 +1,7 @@
 project_id = "xhbkrbmmcrzpeoeqqtpu"
 
 [functions.create-user]
-verify_jwt = true
+verify_jwt = false
+
+[functions.reset-password]
+verify_jwt = false

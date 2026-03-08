@@ -219,6 +219,13 @@ const Settings = () => {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!profile?.organization_id) throw new Error("No organization");
+      
+      // Validate hospital name is not empty
+      if (!formData.name.trim()) throw new Error("Hospital name cannot be empty");
+      if (formData.name.length > 200) throw new Error("Hospital name is too long");
+      if (formData.support_email && formData.support_email.length > 255) throw new Error("Email is too long");
+      if (formData.contact_phone && formData.contact_phone.length > 30) throw new Error("Phone number is too long");
+      if (formData.primary_color && !/^#[0-9A-Fa-f]{6}$/.test(formData.primary_color)) throw new Error("Invalid color format");
 
       const { error } = await supabase
         .from("organizations")

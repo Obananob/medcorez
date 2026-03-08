@@ -42,6 +42,20 @@ export function FeedbackModal({ open, onOpenChange }: FeedbackModalProps) {
       return;
     }
 
+    // Input length validation
+    if (formData.name.length > 100) {
+      toast.error("Name must be less than 100 characters");
+      return;
+    }
+    if (formData.email.length > 255) {
+      toast.error("Email must be less than 255 characters");
+      return;
+    }
+    if (formData.message.length > 2000) {
+      toast.error("Message must be less than 2000 characters");
+      return;
+    }
+
     setIsSubmitting(true);
     
     const { error } = await supabase.from("feedback").insert({

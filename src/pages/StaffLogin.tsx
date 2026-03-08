@@ -44,11 +44,9 @@ export default function StaffLogin() {
             }
 
             try {
-                const { data, error } = await supabase
-                    .from("organizations")
-                    .select("id, name, logo_url, primary_color, status")
-                    .eq("slug", slug)
-                    .single();
+                const { data, error } = await (supabase.rpc as any)("get_organization_by_slug", {
+                    p_slug: slug,
+                }).maybeSingle();
 
                 if (error || !data) {
                     console.error("Could not find hospital slug:", error);
