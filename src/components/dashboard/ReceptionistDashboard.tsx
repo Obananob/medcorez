@@ -3,13 +3,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { 
-  ClipboardCheck, 
-  UserPlus, 
+import {
+  ClipboardCheck,
+  UserPlus,
   Clock,
   Calendar,
   CheckCircle,
-  Users
+  Users,
+  MoreHorizontal,
+  TrendingUp,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,12 +21,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { EmptyState } from "./EmptyState";
 import { PatientForm, PatientFormData } from "@/components/PatientForm";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export function ReceptionistDashboard() {
   const today = new Date();
@@ -34,279 +31,131 @@ export function ReceptionistDashboard() {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState<PatientFormData>({
-    first_name: "",
-    last_name: "",
-    dob: "",
-    gender: "",
-    phone: "",
-    emergency_contact: "",
-    allergies: "",
-    avatar_url: "",
+    first_name: "", last_name: "", dob: "", gender: "", phone: "", emergency_contact: "", allergies: "", avatar_url: "",
   });
 
   const handleRegisterPatient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.organization_id) return;
-    
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.from("patients").insert({
-        ...formData,
-        organization_id: profile.organization_id,
-      });
+      const { error } = await supabase.from("patients").insert({ ...formData, organization_id: profile.organization_id });
       if (error) throw error;
-      
       toast.success("Patient registered successfully");
       setRegisterOpen(false);
-      setFormData({
-        first_name: "", last_name: "", dob: "", gender: "",
-        phone: "", emergency_contact: "", allergies: "", avatar_url: "",
-      });
+      setFormData({ first_name: "", last_name: "", dob: "", gender: "", phone: "", emergency_contact: "", allergies: "", avatar_url: "" });
       queryClient.invalidateQueries({ queryKey: ["receptionist-today-schedule"] });
-    } catch (error: any) {
-      toast.error("Failed to register: " + error.message);
-    } finally {
-      setIsSubmitting(false);
-    }
+    } catch (error: any) { toast.error("Failed: " + error.message); }
+    finally { setIsSubmitting(false); }
   };
 
-  // Fetch today's schedule
   const { data: todaySchedule, isLoading: loadingSchedule } = useQuery({
     queryKey: ["receptionist-today-schedule"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`
-          id,
-          appointment_date,
-          reason_for_visit,
-          status,
-          created_at,
-          patients (id, first_name, last_name, medical_record_number, phone)
-        `)
-        .gte("appointment_date", startOfDay(today).toISOString())
-        .lte("appointment_date", endOfDay(today).toISOString())
-        .order("appointment_date", { ascending: true });
-      
+      const { data, error } = await supabase.from("appointments").select(`id, appointment_date, reason_for_visit, status, created_at, patients (id, first_name, last_name, medical_record_number, phone)`).gte("appointment_date", startOfDay(today).toISOString()).lte("appointment_date", endOfDay(today).toISOString()).order("appointment_date", { ascending: true });
       if (error) throw error;
       return data || [];
     },
   });
 
-  // Calculate stats
   const stats = {
     totalArrivals: todaySchedule?.filter(a => a.status !== "scheduled").length || 0,
     scheduled: todaySchedule?.filter(a => a.status === "scheduled").length || 0,
-    checkedIn: todaySchedule?.filter(a => 
-      a.status === "waiting" || a.status === "in_progress" || a.status === "completed"
-    ).length || 0,
+    checkedIn: todaySchedule?.filter(a => ["waiting", "in_progress", "completed"].includes(a.status || "")).length || 0,
   };
 
-  // Calculate average waiting time
   const averageWaitTime = (() => {
-    const waitingOrCompleted = todaySchedule?.filter(
-      a => a.status === "waiting" || a.status === "in_progress" || a.status === "completed"
-    ) || [];
-    
-    if (waitingOrCompleted.length === 0) return 0;
-    
-    const totalMinutes = waitingOrCompleted.reduce((acc, apt) => {
-      const appointmentTime = new Date(apt.appointment_date);
-      const now = new Date();
-      // Assume check-in happened around appointment time
-      const waitMinutes = Math.max(0, differenceInMinutes(now, appointmentTime));
-      return acc + Math.min(waitMinutes, 120); // Cap at 2 hours
-    }, 0);
-    
-    return Math.round(totalMinutes / waitingOrCompleted.length);
+    const waiting = todaySchedule?.filter(a => ["waiting", "in_progress", "completed"].includes(a.status || "")) || [];
+    if (!waiting.length) return 0;
+    const total = waiting.reduce((acc, apt) => acc + Math.min(Math.max(0, differenceInMinutes(new Date(), new Date(apt.appointment_date))), 120), 0);
+    return Math.round(total / waiting.length);
   })();
 
-  // Check-in mutation
-  const checkInMutation = useMutation({
-    mutationFn: async (appointmentId: string) => {
-      // Check-in sets status to "scheduled" which means they're registered and waiting for triage
-      // The status flow is: scheduled -> waiting (after triage) -> in_progress -> completed
-      const { error } = await supabase
-        .from("appointments")
-        .update({ status: "scheduled" })
-        .eq("id", appointmentId);
-      
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["receptionist-today-schedule"] });
-      toast.success("Patient checked in successfully");
-    },
-    onError: (error) => {
-      toast.error("Failed to check in: " + error.message);
-    },
-  });
-
-  const getStatusBadge = (status: string | null) => {
+  const getStatusColor = (status: string | null) => {
     switch (status) {
-      case "scheduled":
-        return <Badge className="bg-blue-500/10 text-blue-600 border-blue-500/20">Awaiting Arrival</Badge>;
-      case "waiting":
-        return <Badge className="bg-yellow-500/10 text-yellow-600 border-yellow-500/20">Checked In</Badge>;
-      case "in_progress":
-        return <Badge className="bg-purple-500/10 text-purple-600 border-purple-500/20">With Doctor</Badge>;
-      case "completed":
-        return <Badge className="bg-green-500/10 text-green-600 border-green-500/20">Completed</Badge>;
-      default:
-        return <Badge variant="secondary">{status}</Badge>;
+      case "scheduled": return "text-primary border-primary/30 bg-primary/10";
+      case "waiting": return "text-warning border-warning/30 bg-warning/10";
+      case "in_progress": return "text-accent-foreground border-accent bg-accent";
+      case "completed": return "text-success border-success/30 bg-success/10";
+      default: return "text-muted-foreground";
     }
   };
+
+  const statCards = [
+    { title: "Total Arrivals", value: stats.totalArrivals, icon: Users, color: "text-primary", bgColor: "bg-primary/10" },
+    { title: "Awaiting Arrival", value: stats.scheduled, icon: Clock, color: "text-warning", bgColor: "bg-warning/10" },
+    { title: "Checked In", value: stats.checkedIn, icon: CheckCircle, color: "text-success", bgColor: "bg-success/10" },
+    { title: "Avg. Wait", value: `${averageWaitTime} min`, icon: Clock, color: "text-muted-foreground", bgColor: "bg-muted" },
+  ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
-            <ClipboardCheck className="h-8 w-8 text-primary" />
-            Reception Desk
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Manage patient arrivals and appointments.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Reception Desk 🏥</h1>
+          <p className="text-sm text-muted-foreground mt-1">Manage patient arrivals and appointments.</p>
         </div>
-        <Button size="lg" onClick={() => setRegisterOpen(true)}>
-          <UserPlus className="h-5 w-5 mr-2" />
-          Register New Patient
+        <Button onClick={() => setRegisterOpen(true)}>
+          <UserPlus className="h-4 w-4 mr-2" /> Register Patient
         </Button>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card className="hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Arrivals Today
-            </CardTitle>
-            <Users className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            {loadingSchedule ? (
-              <Skeleton className="h-8 w-12" />
-            ) : (
-              <div className="text-2xl font-bold text-foreground">
-                {stats.totalArrivals}
+      {/* Stat Cards */}
+      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+        {statCards.map((stat) => (
+          <Card key={stat.title} className="border-border/50 hover:shadow-md transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between pb-1 pt-4 px-4">
+              <div className="flex items-center gap-2">
+                <div className={`h-8 w-8 rounded-lg ${stat.bgColor} flex items-center justify-center`}>
+                  <stat.icon className={`h-4 w-4 ${stat.color}`} />
+                </div>
+                <span className="text-xs font-medium text-muted-foreground">{stat.title}</span>
               </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Awaiting Arrival
-            </CardTitle>
-            <Clock className="h-4 w-4 text-warning" />
-          </CardHeader>
-          <CardContent>
-            {loadingSchedule ? (
-              <Skeleton className="h-8 w-12" />
-            ) : (
-              <div className="text-2xl font-bold text-foreground">
-                {stats.scheduled}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Checked In
-            </CardTitle>
-            <CheckCircle className="h-4 w-4 text-success" />
-          </CardHeader>
-          <CardContent>
-            {loadingSchedule ? (
-              <Skeleton className="h-8 w-12" />
-            ) : (
-              <div className="text-2xl font-bold text-foreground">
-                {stats.checkedIn}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Avg. Wait Time
-            </CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {loadingSchedule ? (
-              <Skeleton className="h-8 w-12" />
-            ) : (
-              <div className="text-2xl font-bold text-foreground">
-                {averageWaitTime} min
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-1">
+              {loadingSchedule ? <Skeleton className="h-8 w-16" /> : (
+                <span className="text-2xl font-bold text-foreground">{stat.value}</span>
+              )}
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* Today's Schedule */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            Today's Schedule
-          </CardTitle>
+      <Card className="border-border/50">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-primary" /> Today's Schedule
+            </CardTitle>
+            <Badge variant="outline" className="text-[10px]">{todaySchedule?.length || 0} total</Badge>
+          </div>
         </CardHeader>
         <CardContent>
           {loadingSchedule ? (
-            <div className="space-y-3">
-              {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="h-20 w-full" />
-              ))}
-            </div>
+            <div className="space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-16 w-full" />)}</div>
           ) : todaySchedule && todaySchedule.length > 0 ? (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {todaySchedule.map((apt) => (
-                <div
-                  key={apt.id}
-                  className="flex items-center justify-between p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="text-center min-w-[60px]">
-                      <p className="text-lg font-bold text-foreground">
-                        {format(new Date(apt.appointment_date), "h:mm")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {format(new Date(apt.appointment_date), "a")}
-                      </p>
-                    </div>
-                    <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Users className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-foreground">
-                        {apt.patients?.first_name} {apt.patients?.last_name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        MRN: {apt.patients?.medical_record_number || "N/A"}
-                        {apt.patients?.phone && ` • ${apt.patients.phone}`}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {apt.reason_for_visit || "General Consultation"}
-                      </p>
-                    </div>
+                <div key={apt.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors">
+                  <div className="text-center min-w-[50px]">
+                    <p className="text-sm font-bold text-foreground">{format(new Date(apt.appointment_date), "h:mm")}</p>
+                    <p className="text-[10px] text-muted-foreground">{format(new Date(apt.appointment_date), "a")}</p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    {getStatusBadge(apt.status)}
+                  <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <span className="text-xs font-semibold text-primary">{apt.patients?.first_name?.[0]}{apt.patients?.last_name?.[0]}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{apt.patients?.first_name} {apt.patients?.last_name}</p>
+                    <p className="text-xs text-muted-foreground truncate">MRN: {apt.patients?.medical_record_number || "N/A"}{apt.patients?.phone && ` • ${apt.patients.phone}`}</p>
+                    <p className="text-xs text-muted-foreground truncate">{apt.reason_for_visit || "General Consultation"}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge variant="outline" className={`text-[10px] ${getStatusColor(apt.status)}`}>{apt.status}</Badge>
                     {apt.status === "scheduled" && (
-                      <Button 
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate(`/patients/${apt.patients?.id}`)}
-                      >
-                        <ClipboardCheck className="h-4 w-4 mr-2" />
-                        View Profile
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => navigate(`/patients/${apt.patients?.id}`)}>
+                        <ClipboardCheck className="h-3 w-3 mr-1" /> View
                       </Button>
                     )}
                   </div>
@@ -314,28 +163,15 @@ export function ReceptionistDashboard() {
               ))}
             </div>
           ) : (
-            <EmptyState 
-              icon={Calendar}
-              title="No Appointments Today"
-              description="The schedule is clear. Register new patients as they arrive."
-            />
+            <EmptyState icon={Calendar} title="No Appointments Today" description="The schedule is clear." />
           )}
         </CardContent>
       </Card>
 
       <Dialog open={registerOpen} onOpenChange={setRegisterOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Register New Patient</DialogTitle>
-          </DialogHeader>
-          <PatientForm 
-            formData={formData}
-            setFormData={setFormData}
-            onSubmit={handleRegisterPatient}
-            onCancel={() => setRegisterOpen(false)}
-            isLoading={isSubmitting}
-            submitLabel="Register Patient"
-          />
+          <DialogHeader><DialogTitle>Register New Patient</DialogTitle></DialogHeader>
+          <PatientForm formData={formData} setFormData={setFormData} onSubmit={handleRegisterPatient} onCancel={() => setRegisterOpen(false)} isLoading={isSubmitting} submitLabel="Register Patient" />
         </DialogContent>
       </Dialog>
     </div>
