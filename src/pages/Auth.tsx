@@ -609,9 +609,8 @@ const Auth = () => {
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor="registerPassword">Password</Label>
-                          <Input
+                          <PasswordInput
                             id="registerPassword"
-                            type="password"
                             placeholder="••••••••"
                             value={registerPassword}
                             onChange={(e) => setRegisterPassword(e.target.value)}
