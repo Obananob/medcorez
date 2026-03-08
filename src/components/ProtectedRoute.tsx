@@ -7,7 +7,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { user, loading, isSuperAdmin } = useAuth();
+  const { user, loading, isSuperAdmin, mockRole } = useAuth();
 
   if (loading) {
     return (
@@ -21,8 +21,8 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <Navigate to="/auth" replace />;
   }
 
-  // Redirect super admins to their dedicated dashboard
-  if (isSuperAdmin) {
+  // Redirect super admins to their dedicated dashboard ONLY if not pretending to be a role
+  if (isSuperAdmin && !mockRole) {
     return <Navigate to="/super-admin" replace />;
   }
 
