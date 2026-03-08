@@ -112,16 +112,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("profiles")
       .select("*")
       .eq("id", userId)
-      .single();
+      .maybeSingle();
 
-    if (!error && data) {
+    if (data) {
       // Overwrite role if they are a super admin and have chosen a mock string
       if (isSA && mockRole) {
         data.role = mockRole;
       }
       setProfile(data);
+    } else if (isSA) {
+      // Super admin without a profile row — set a minimal profile so they aren't signed out
+      setProfile({
+        id: userId,
+        first_name: "Super",
+        last_name: "Admin",
+        organization_id: null,
+        role: "super_admin",
+      });
     } else {
-      // No profile row exists for this auth user — sign out to prevent crash
+      // No profile row and not a super admin — sign out to prevent crash
       await supabase.auth.signOut();
       setUser(null);
       setSession(null);
