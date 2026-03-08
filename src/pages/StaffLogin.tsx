@@ -255,9 +255,8 @@ export default function StaffLogin() {
                             <div className="flex justify-between items-center">
                                 <Label htmlFor="password">Password</Label>
                             </div>
-                            <Input
+                            <PasswordInput
                                 id="password"
-                                type="password"
                                 placeholder="••••••••"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}

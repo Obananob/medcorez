@@ -44,6 +44,8 @@ const App = () => (
                 <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
                 <Route path="/register" element={<PublicRoute><Auth /></PublicRoute>} />
                 <Route path="/h/:slug/login" element={<PublicRoute><StaffLogin /></PublicRoute>} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route
                   path="/dashboard"
                   element={
