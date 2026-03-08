@@ -18,13 +18,11 @@ export function AppHeader() {
             />
           </div>
         </div>
-      </div>
 
         <div className="flex items-center gap-4 ml-auto">
           <RoleSwitcher />
         </div>
       </div>
     </header>
-
   );
 }
