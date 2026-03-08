@@ -175,9 +175,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    // Clear all cached session data
+    localStorage.clear();
+    sessionStorage.clear();
     setUser(null);
     setSession(null);
     setProfile(null);
+    setIsSuperAdmin(false);
+    setMockRoleState(null);
   };
 
   const registerHospital = async (
