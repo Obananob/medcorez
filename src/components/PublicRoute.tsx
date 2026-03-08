@@ -7,7 +7,7 @@ interface PublicRouteProps {
 }
 
 export function PublicRoute({ children }: PublicRouteProps) {
-  const { user, loading } = useAuth();
+  const { user, loading, isSuperAdmin } = useAuth();
 
   if (loading) {
     return (
@@ -18,6 +18,10 @@ export function PublicRoute({ children }: PublicRouteProps) {
   }
 
   if (user) {
+    // Redirect super admins to the super admin dashboard
+    if (isSuperAdmin) {
+      return <Navigate to="/super-admin" replace />;
+    }
     return <Navigate to="/dashboard" replace />;
   }
 
