@@ -413,9 +413,9 @@ const Auth = () => {
                     <div className="space-y-2">
                       <div className="flex justify-between items-center">
                         <Label htmlFor="loginPassword">Password</Label>
-                        <button type="button" className="text-sm text-primary hover:underline" onClick={(e) => { e.preventDefault(); toast({ description: "Password reset coming soon!" }) }}>
+                        <Link to="/forgot-password" className="text-sm text-primary hover:underline">
                           Forgot password?
-                        </button>
+                        </Link>
                       </div>
                       <Input
                         id="loginPassword"
