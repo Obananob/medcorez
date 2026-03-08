@@ -18,6 +18,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
+import { friendlyError } from "@/utils/friendlyError";
 
 const COUNTRIES = [
   { code: "US", name: "United States", currency: "$" },
@@ -113,25 +114,11 @@ const Auth = () => {
       const { error } = await signIn(loginEmail, loginPassword);
 
       if (error) {
-        if (error.message.includes("Invalid login credentials")) {
-          toast({
-            title: "Login failed",
-            description: "Invalid email or password. Please try again.",
-            variant: "destructive",
-          });
-        } else if (error.message.includes("Email not confirmed")) {
-          toast({
-            title: "Email not verified",
-            description: "Please check your email and verify your account.",
-            variant: "destructive",
-          });
-        } else {
-          toast({
-            title: "Login failed",
-            description: error.message,
-            variant: "destructive",
-          });
-        }
+        toast({
+          title: "Login failed",
+          description: friendlyError(error),
+          variant: "destructive",
+        });
         setIsLoading(false);
         return;
       }
@@ -145,7 +132,7 @@ const Auth = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "An unexpected error occurred. Please try again.",
+        description: friendlyError(error),
         variant: "destructive",
       });
     } finally {
@@ -198,18 +185,13 @@ const Auth = () => {
       });
 
       if (signUpError) {
+        toast({
+          title: "Registration failed",
+          description: friendlyError(signUpError),
+          variant: "destructive",
+        });
         if (signUpError.message.includes("already registered")) {
-          toast({
-            title: "Account exists",
-            description: "An account with this email already exists."
-          });
-          setActiveTab("login"); // Auto switch them back to login
-        } else {
-          toast({
-            title: "Registration failed",
-            description: signUpError.message,
-            variant: "destructive",
-          });
+          setActiveTab("login");
         }
         setIsLoading(false);
         return;
@@ -266,11 +248,11 @@ const Auth = () => {
       );
 
       if (hospitalError) {
-        toast({
-          title: "Hospital registration failed",
-          description: hospitalError.message,
-          variant: "destructive",
-        });
+      toast({
+        title: "Hospital registration failed",
+        description: friendlyError(hospitalError),
+        variant: "destructive",
+      });
         setIsLoading(false);
         return;
       }
@@ -310,7 +292,7 @@ const Auth = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "An unexpected error occurred. Please try again.",
+        description: friendlyError(error),
         variant: "destructive",
       });
     } finally {

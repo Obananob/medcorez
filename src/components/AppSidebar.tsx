@@ -12,7 +12,8 @@ import {
   Pill,
   Download,
   FlaskConical,
-  Crown
+  Crown,
+  UserCircle
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -215,6 +216,15 @@ export function AppSidebar() {
                 Install App
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() => navigate("/profile")}
+            >
+              <UserCircle className="h-4 w-4 mr-2" />
+              My Profile
+            </Button>
             <Button
               variant="destructive"
               size="sm"

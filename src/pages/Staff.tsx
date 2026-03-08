@@ -47,6 +47,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import { friendlyError } from "@/utils/friendlyError";
 import { Plus, Search, UserPlus, MoreHorizontal, Pencil, Trash2, Copy, Check, Download, KeyRound } from "lucide-react";
 import { useOrganization } from "@/hooks/useOrganization";
 import { generateLoginSlip } from "@/utils/generateLoginSlip";
@@ -186,11 +187,7 @@ const Staff = () => {
       resetForm();
     },
     onError: (error) => {
-      if (error.message.includes("already been registered")) {
-        toast.error("This email is already in use. Please use a different email address.");
-      } else {
-        toast.error("Failed to create staff: " + error.message);
-      }
+      toast.error(friendlyError(error));
     },
   });
 
@@ -222,7 +219,7 @@ const Staff = () => {
       resetForm();
     },
     onError: (error) => {
-      toast.error("Failed to update staff: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
@@ -241,7 +238,7 @@ const Staff = () => {
       toast.success("Password reset successfully");
     },
     onError: (error) => {
-      toast.error("Failed to reset password: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
@@ -283,7 +280,7 @@ const Staff = () => {
       setDeleteStaff(null);
     },
     onError: (error) => {
-      toast.error("Failed to delete staff: " + error.message);
+      toast.error(friendlyError(error));
     },
   });
 
