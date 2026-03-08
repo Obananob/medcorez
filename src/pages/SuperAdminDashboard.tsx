@@ -131,7 +131,7 @@ export default function SuperAdminDashboard() {
 
     const handleUpdateStatus = async (hospitalId: string, newStatus: string) => {
         try {
-            const { error } = await supabase.rpc("update_hospital_status", {
+            const { error } = await (supabase.rpc as any)("update_hospital_status", {
                 target_org_id: hospitalId,
                 new_status: newStatus,
             });
