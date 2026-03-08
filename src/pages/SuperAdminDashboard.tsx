@@ -157,7 +157,7 @@ export default function SuperAdminDashboard() {
         setIsDeleting(true);
 
         try {
-            const { error } = await supabase.rpc("delete_hospital", {
+            const { error } = await (supabase.rpc as any)("delete_hospital", {
                 target_org_id: hospitalToDelete.id,
             });
 
