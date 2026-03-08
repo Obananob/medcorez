@@ -185,18 +185,13 @@ const Auth = () => {
       });
 
       if (signUpError) {
+        toast({
+          title: "Registration failed",
+          description: friendlyError(signUpError),
+          variant: "destructive",
+        });
         if (signUpError.message.includes("already registered")) {
-          toast({
-            title: "Account exists",
-            description: "An account with this email already exists."
-          });
-          setActiveTab("login"); // Auto switch them back to login
-        } else {
-          toast({
-            title: "Registration failed",
-            description: signUpError.message,
-            variant: "destructive",
-          });
+          setActiveTab("login");
         }
         setIsLoading(false);
         return;
