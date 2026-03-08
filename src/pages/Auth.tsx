@@ -622,9 +622,8 @@ const Auth = () => {
 
                         <div className="space-y-2">
                           <Label htmlFor="confirmPassword">Confirm Password</Label>
-                          <Input
+                          <PasswordInput
                             id="confirmPassword"
-                            type="password"
                             placeholder="••••••••"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
