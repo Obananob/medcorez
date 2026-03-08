@@ -47,6 +47,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import { friendlyError } from "@/utils/friendlyError";
 import { Plus, Search, UserPlus, MoreHorizontal, Pencil, Trash2, Copy, Check, Download, KeyRound } from "lucide-react";
 import { useOrganization } from "@/hooks/useOrganization";
 import { generateLoginSlip } from "@/utils/generateLoginSlip";
