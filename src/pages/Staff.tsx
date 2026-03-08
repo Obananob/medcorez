@@ -187,11 +187,7 @@ const Staff = () => {
       resetForm();
     },
     onError: (error) => {
-      if (error.message.includes("already been registered")) {
-        toast.error("This email is already in use. Please use a different email address.");
-      } else {
-        toast.error("Failed to create staff: " + error.message);
-      }
+      toast.error(friendlyError(error));
     },
   });
 
