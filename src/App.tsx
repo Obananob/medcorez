@@ -22,6 +22,7 @@ import Consultation from "./pages/Consultation";
 import Inventory from "./pages/Inventory";
 import Finance from "./pages/Finance";
 import Settings from "./pages/Settings";
+import ProfileSettings from "./pages/ProfileSettings";
 import LabWorkspace from "./pages/LabWorkspace";
 import { ProtectedLayout } from "./components/ProtectedLayout";
 import { SuperAdminRoute } from "./components/SuperAdminRoute";
