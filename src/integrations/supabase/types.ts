@@ -857,7 +857,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_hospital: { Args: { target_org_id: string }; Returns: undefined }
       generate_mrn: { Args: { org_id: string }; Returns: string }
+      get_super_admin_hospitals: { Args: never; Returns: Json }
+      get_super_admin_stats: { Args: never; Returns: Json }
       get_user_organization_id: { Args: { _user_id: string }; Returns: string }
       has_role: {
         Args: {
@@ -889,6 +892,10 @@ export type Database = {
             }
             Returns: string
           }
+      update_hospital_status: {
+        Args: { new_status: string; target_org_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role:
