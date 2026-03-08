@@ -217,6 +217,15 @@ export function AppSidebar() {
               </Button>
             )}
             <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() => navigate("/profile")}
+            >
+              <UserCircle className="h-4 w-4 mr-2" />
+              My Profile
+            </Button>
+            <Button
               variant="destructive"
               size="sm"
               className="w-full"
