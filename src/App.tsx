@@ -138,6 +138,15 @@ const App = () => (
                   }
                 />
                 <Route
+                  path="/profile"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <ProfileSettings />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                <Route
                   path="/lab-workspace"
                   element={
                     <ProtectedRoute>
