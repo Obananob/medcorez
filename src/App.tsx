@@ -27,6 +27,8 @@ import { ProtectedLayout } from "./components/ProtectedLayout";
 import { SuperAdminRoute } from "./components/SuperAdminRoute";
 import { SuperAdminLayout } from "./components/SuperAdminLayout";
 import SuperAdminDashboard from "./pages/SuperAdminDashboard";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 
 const App = () => (
   <ErrorBoundary>
