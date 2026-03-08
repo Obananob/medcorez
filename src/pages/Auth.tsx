@@ -233,7 +233,7 @@ const Auth = () => {
         const filePath = `${data.user.id}/${fileName}`;
 
         const { error: uploadError } = await supabase.storage
-          .from('logos')
+          .from('organization-logos')
           .upload(filePath, logoFile);
 
         if (uploadError) {
