@@ -1,3 +1,9 @@
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  RolePermissionsMap,
+  mergeRolePermissions,
+} from "@/constants/permissions";
+
 export interface CountryOption {
   code: string;
   name: string;
@@ -99,6 +105,7 @@ export interface HospitalExtendedSettings {
   low_stock_threshold: number;
   expiry_warning_days: number;
   modules: HospitalModules;
+  role_permissions: RolePermissionsMap;
 }
 
 export const DEFAULT_EXTENDED_SETTINGS: HospitalExtendedSettings = {
@@ -123,6 +130,7 @@ export const DEFAULT_EXTENDED_SETTINGS: HospitalExtendedSettings = {
     lab: true,
     pharmacy: true,
   },
+  role_permissions: DEFAULT_ROLE_PERMISSIONS,
 };
 
 export function mergeExtendedSettings(
@@ -138,5 +146,6 @@ export function mergeExtendedSettings(
       ...DEFAULT_EXTENDED_SETTINGS.modules,
       ...(raw?.modules || {}),
     },
+    role_permissions: mergeRolePermissions(raw?.role_permissions),
   };
 }

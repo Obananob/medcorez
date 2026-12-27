@@ -21,13 +21,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { 
   FlaskConical, 
   Search,
   TestTube,
   FileText,
   Loader2,
-  Filter
+  Filter,
+  Plus,
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -54,6 +64,59 @@ const LabWorkspace = () => {
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [resultModalOpen, setResultModalOpen] = useState(false);
+  const [newRequestOpen, setNewRequestOpen] = useState(false);
+  const [newReqForm, setNewReqForm] = useState({
+    patient_id: "",
+    test_name: "",
+    category: "Hematology",
+    notes: "",
+  });
+
+  // Fetch patients for walk-in lab request creation
+  const { data: patientsList } = useQuery({
+    queryKey: ["lab-patients-list", profile?.organization_id],
+    queryFn: async () => {
+      if (!profile?.organization_id) return [];
+      const { data, error } = await supabase
+        .from("patients")
+        .select("id, first_name, last_name, medical_record_number")
+        .eq("organization_id", profile.organization_id)
+        .order("first_name");
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!profile?.organization_id,
+  });
+
+  const createWalkInMutation = useMutation({
+    mutationFn: async () => {
+      if (!profile?.organization_id) throw new Error("No organization");
+      if (!newReqForm.patient_id || !newReqForm.test_name.trim()) {
+        throw new Error("Patient and test name are required");
+      }
+      const { error } = await supabase.from("lab_requests").insert({
+        organization_id: profile.organization_id,
+        patient_id: newReqForm.patient_id,
+        test_name: newReqForm.test_name.trim(),
+        category: newReqForm.category,
+        notes: newReqForm.notes.trim() || null,
+        requesting_doctor_id: user?.id || null,
+        status: "pending",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["lab-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["lab-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["lab-recent-pending"] });
+      toast.success("Lab request created");
+      setNewRequestOpen(false);
+      setNewReqForm({ patient_id: "", test_name: "", category: "Hematology", notes: "" });
+    },
+    onError: (err: any) => {
+      toast.error("Failed to create request: " + err.message);
+    },
+  });
 
   // Fetch lab requests
   const { data: labRequests, isLoading } = useQuery({
@@ -146,14 +209,20 @@ const LabWorkspace = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground flex items-center gap-2">
-          <FlaskConical className="h-8 w-8 text-primary" />
-          Lab Workspace
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          Manage lab requests, collect samples, and enter results
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground flex items-center gap-2">
+            <FlaskConical className="h-8 w-8 text-primary" />
+            Lab Workspace
+          </h1>
+          <p className="text-muted-foreground mt-1">
+            Manage lab requests, collect samples, and enter results
+          </p>
+        </div>
+        <Button onClick={() => setNewRequestOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
+          New Lab Request
+        </Button>
       </div>
 
       {/* Filters */}
@@ -303,6 +372,78 @@ const LabWorkspace = () => {
         onOpenChange={setResultModalOpen}
         labRequest={selectedRequest}
       />
+
+      {/* Walk-In / New Lab Request Modal */}
+      <Dialog open={newRequestOpen} onOpenChange={setNewRequestOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FlaskConical className="h-5 w-5 text-primary" />
+              New Lab Request
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Patient *</Label>
+              <Select
+                value={newReqForm.patient_id}
+                onValueChange={(val) => setNewReqForm({ ...newReqForm, patient_id: val })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select patient..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {(patientsList || []).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.first_name} {p.last_name} ({p.medical_record_number || "No MRN"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Test Name *</Label>
+              <Input
+                value={newReqForm.test_name}
+                onChange={(e) => setNewReqForm({ ...newReqForm, test_name: e.target.value })}
+                placeholder="e.g., Malaria Parasite (MP), Full Blood Count, Urinalysis"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <Select
+                value={newReqForm.category}
+                onValueChange={(val) => setNewReqForm({ ...newReqForm, category: val })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.filter((c) => c !== "All").map((cat) => (
+                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Clinical Notes (Optional)</Label>
+              <Textarea
+                value={newReqForm.notes}
+                onChange={(e) => setNewReqForm({ ...newReqForm, notes: e.target.value })}
+                placeholder="Fasting sample, urgent, external referral..."
+                rows={2}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewRequestOpen(false)}>Cancel</Button>
+            <Button onClick={() => createWalkInMutation.mutate()} disabled={createWalkInMutation.isPending}>
+              {createWalkInMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Create Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

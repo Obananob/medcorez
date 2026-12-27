@@ -45,11 +45,14 @@ export default function StaffLogin() {
             }
 
             try {
+                const cleanSlug = decodeURIComponent(slug).trim().toLowerCase();
                 const { data, error } = await (supabase.rpc as any)("get_organization_by_slug", {
-                    p_slug: slug,
-                }).maybeSingle();
+                    p_slug: cleanSlug,
+                });
 
-                if (error || !data) {
+                const orgRecord = Array.isArray(data) ? data[0] : data;
+
+                if (error || !orgRecord) {
                     console.error("Could not find hospital slug:", error);
                     toast({
                         title: "Hospital Not Found",
@@ -57,11 +60,11 @@ export default function StaffLogin() {
                         variant: "destructive"
                     });
                 } else {
-                    setHospitalId(data.id);
-                    setHospitalName(data.name);
-                    setHospitalStatus(data.status || "active");
-                    if (data.logo_url) setLogoUrl(data.logo_url);
-                    if (data.primary_color) setPrimaryColor(data.primary_color);
+                    setHospitalId(orgRecord.id);
+                    setHospitalName(orgRecord.name);
+                    setHospitalStatus(orgRecord.status || "active");
+                    if (orgRecord.logo_url) setLogoUrl(orgRecord.logo_url);
+                    if (orgRecord.primary_color) setPrimaryColor(orgRecord.primary_color);
                 }
             } catch (err) {
                 console.error("Error fetching hospital", err);

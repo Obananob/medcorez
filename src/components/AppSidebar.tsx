@@ -12,6 +12,9 @@ import {
   Download,
   FlaskConical,
   UserCircle,
+  BedDouble,
+  Activity,
+  CalendarClock,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useNavigate } from "react-router-dom";
@@ -20,6 +23,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { useOrganization } from "@/hooks/useOrganization";
+import { usePermissions } from "@/hooks/usePermissions";
+import { CapabilityKey } from "@/constants/permissions";
 
 import {
   Sidebar,
@@ -38,21 +43,25 @@ interface MenuItem {
   title: string;
   url: string;
   icon: React.ComponentType<{ className?: string }>;
-  roles: string[];
+  roles?: string[];
+  capability?: CapabilityKey;
   moduleKey?: "lab" | "pharmacy";
 }
 
 const allMenuItems: MenuItem[] = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, roles: ["admin", "doctor", "nurse", "lab_scientist"] },
-  { title: "Patients", url: "/patients", icon: Users, roles: ["admin", "doctor", "nurse", "receptionist"] },
-  { title: "Appointments", url: "/appointments", icon: Calendar, roles: ["admin", "receptionist"] },
-  { title: "My Consultations", url: "/appointments", icon: Calendar, roles: ["doctor"] },
-  { title: "Triage", url: "/appointments", icon: Calendar, roles: ["nurse"] },
-  { title: "Lab Workspace", url: "/lab-workspace", icon: FlaskConical, roles: ["admin", "lab_scientist"], moduleKey: "lab" },
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Patients", url: "/patients", icon: Users, capability: "patients_manage" },
+  { title: "Appointments", url: "/appointments", icon: Calendar, roles: ["admin", "receptionist"], capability: "appointments_manage" },
+  { title: "My Consultations", url: "/appointments", icon: Calendar, roles: ["doctor"], capability: "consultation_prescribe" },
+  { title: "Triage", url: "/appointments", icon: Calendar, roles: ["nurse"], capability: "triage_clerking" },
+  { title: "Admissions & Beds", url: "/wards", icon: BedDouble, capability: "wards_monitoring" },
+  { title: "Monitoring", url: "/monitoring", icon: Activity, capability: "wards_monitoring" },
+  { title: "Lab Workspace", url: "/lab-workspace", icon: FlaskConical, capability: "lab_workspace", moduleKey: "lab" },
+  { title: "Duty Roster", url: "/roster", icon: CalendarClock },
   { title: "Staff", url: "/staff", icon: Stethoscope, roles: ["admin"] },
-  { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "pharmacist"], moduleKey: "pharmacy" },
-  { title: "Finance", url: "/finance", icon: DollarSign, roles: ["admin"] },
-  { title: "Pharmacy", url: "/finance", icon: Pill, roles: ["pharmacist"], moduleKey: "pharmacy" },
+  { title: "Inventory", url: "/inventory", icon: Package, capability: "inventory_manage", moduleKey: "pharmacy" },
+  { title: "Finance", url: "/finance", icon: DollarSign, roles: ["admin", "receptionist"], capability: "finance_billing" },
+  { title: "Pharmacy", url: "/finance", icon: Pill, roles: ["pharmacist"], capability: "pharmacy_dispense", moduleKey: "pharmacy" },
   { title: "Settings", url: "/settings", icon: Settings, roles: ["admin"] },
 ];
 
@@ -62,12 +71,26 @@ export function AppSidebar() {
   const { user, profile, signOut } = useAuth();
   const { isInstallable, installApp } = usePWAInstall();
   const { organization, settings, displayName, logoUrl } = useOrganization();
+  const { hasCapability } = usePermissions();
 
   const userRole = profile?.role || "receptionist";
   const menuItems = allMenuItems.filter((item) => {
-    if (!item.roles.includes(userRole)) return false;
     if (item.moduleKey && settings.modules && settings.modules[item.moduleKey] === false) {
       return false;
+    }
+    if (userRole === "admin") {
+      return !item.roles || item.roles.includes("admin");
+    }
+    if (item.capability) {
+      // Allow access if organization's Role Permissions Matrix grants the capability
+      // For items with role-specific labels (e.g. Appointments/Consultations/Triage), check roles match when specified
+      if (item.roles && !item.roles.includes(userRole)) {
+        return false;
+      }
+      return hasCapability(item.capability);
+    }
+    if (item.roles) {
+      return item.roles.includes(userRole);
     }
     return true;
   });

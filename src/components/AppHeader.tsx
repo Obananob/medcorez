@@ -2,6 +2,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { SyncStatusIndicator } from "@/components/SyncStatusIndicator";
+import { ClockInButton } from "@/components/ClockInButton";
 
 export function AppHeader() {
   return (
@@ -11,7 +12,8 @@ export function AppHeader() {
         <div className="flex items-center gap-4 px-4 h-16">
           <SidebarTrigger />
           <div className="flex-1" />
-          <div className="flex items-center gap-3 ml-auto">
+          <div className="flex items-center gap-2.5 ml-auto">
+            <ClockInButton />
             <SyncStatusIndicator />
             <RoleSwitcher />
           </div>

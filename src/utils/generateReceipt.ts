@@ -1,5 +1,6 @@
 import { format } from "date-fns";
-import { escapeHtml } from "@/utils/htmlEscape";
+import { jsPDF } from "jspdf";
+import { addLogoToPdf, hexToRgbTuple, loadLogoDataUrl, pdfCurrency } from "@/utils/pdfBranding";
 
 interface ReceiptData {
   invoiceId: string;
@@ -21,211 +22,132 @@ interface ReceiptData {
   status: string;
 }
 
-export const generateReceipt = (data: ReceiptData) => {
-  const formattedAmount = `${data.currencySymbol}${data.amount.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-  const formattedDate = format(data.date, "MMMM d, yyyy • h:mm a");
-  const accentColor = data.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(data.primaryColor)
-    ? data.primaryColor
-    : "#2E75B6";
+export const generateReceipt = async (data: ReceiptData) => {
+  // 80mm thermal-friendly receipt PDF (width 80mm, auto height)
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: [80, 155],
+  });
 
-  const safeAddress = data.hospitalAddress
-    ? escapeHtml(data.hospitalAddress).replace(/\n/g, "<br>")
-    : "";
+  const [r, g, b] = hexToRgbTuple(data.primaryColor);
+  const pageWidth = 80;
+  let y = 8;
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8" />
-      <title>Receipt - ${escapeHtml(data.invoiceId)}</title>
-      <style>
-        * {
-          margin: 0;
-          padding: 0;
-          box-sizing: border-box;
-        }
-        body {
-          font-family: 'Courier New', monospace;
-          padding: 20px;
-          max-width: 320px;
-          margin: 0 auto;
-          background: #fff;
-          color: #111;
-        }
-        .header {
-          text-align: center;
-          border-bottom: 2px dashed ${accentColor};
-          padding-bottom: 15px;
-          margin-bottom: 15px;
-        }
-        .logo {
-          max-width: 72px;
-          max-height: 72px;
-          object-fit: contain;
-          margin: 0 auto 10px;
-          display: block;
-        }
-        .hospital-name {
-          font-size: 18px;
-          font-weight: bold;
-          text-transform: uppercase;
-          color: ${accentColor};
-          margin-bottom: 5px;
-        }
-        .hospital-info {
-          font-size: 11px;
-          color: #555;
-          line-height: 1.4;
-        }
-        .receipt-title {
-          text-align: center;
-          font-size: 13px;
-          font-weight: bold;
-          margin: 15px 0;
-          padding: 6px;
-          background: #f0f4f8;
-          border-left: 3px solid ${accentColor};
-          border-right: 3px solid ${accentColor};
-        }
-        .pending-sync {
-          text-align: center;
-          font-size: 10px;
-          font-weight: bold;
-          color: #92400e;
-          background: #fef3c7;
-          border: 1px dashed #d97706;
-          padding: 5px;
-          margin-bottom: 12px;
-        }
-        .row {
-          display: flex;
-          justify-content: space-between;
-          margin-bottom: 8px;
-          font-size: 12px;
-          gap: 8px;
-        }
-        .label {
-          color: #555;
-        }
-        .value {
-          font-weight: bold;
-          text-align: right;
-        }
-        .divider {
-          border-top: 1px dashed #999;
-          margin: 15px 0;
-        }
-        .total-row {
-          display: flex;
-          justify-content: space-between;
-          font-size: 16px;
-          font-weight: bold;
-          padding: 10px 0;
-          border-top: 2px solid ${accentColor};
-          border-bottom: 2px solid ${accentColor};
-          margin: 15px 0;
-        }
-        .status {
-          text-align: center;
-          padding: 8px;
-          margin: 15px 0;
-          font-weight: bold;
-          font-size: 13px;
-        }
-        .status.paid {
-          background: #d4edda;
-          color: #155724;
-          border: 1px solid #c3e6cb;
-        }
-        .status.unpaid {
-          background: #fff3cd;
-          color: #856404;
-          border: 1px solid #ffeeba;
-        }
-        .footer {
-          text-align: center;
-          font-size: 10px;
-          color: #666;
-          margin-top: 20px;
-          padding-top: 15px;
-          border-top: 1px dashed #999;
-          line-height: 1.5;
-        }
-        .thank-you {
-          font-size: 11px;
-          font-weight: bold;
-          margin-bottom: 5px;
-          color: #333;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        ${data.hospitalLogoUrl ? `<img class="logo" src="${escapeHtml(data.hospitalLogoUrl)}" alt="Hospital Logo" />` : ""}
-        <div class="hospital-name">${escapeHtml(data.hospitalName)}</div>
-        <div class="hospital-info">
-          ${safeAddress}
-          ${data.hospitalPhone ? `<br>Tel: ${escapeHtml(data.hospitalPhone)}` : ""}
-          ${data.licenseNumber ? `<br>Lic/Reg: ${escapeHtml(data.licenseNumber)}` : ""}
-          ${data.taxId ? `<br>TIN/Tax ID: ${escapeHtml(data.taxId)}` : ""}
-        </div>
-      </div>
+  const logoData = await loadLogoDataUrl(data.hospitalLogoUrl);
+  if (logoData && addLogoToPdf(doc, logoData, (pageWidth - 14) / 2, y, 14)) {
+    y += 16;
+  }
 
-      <div class="receipt-title">PAYMENT RECEIPT</div>
-      ${data.pendingSync ? `<div class="pending-sync">OFFLINE COPY — PENDING SERVER SYNC</div>` : ""}
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(r, g, b);
+  const nameLines = doc.splitTextToSize(data.hospitalName.toUpperCase(), 70);
+  doc.text(nameLines, pageWidth / 2, y, { align: "center" });
+  y += nameLines.length * 4.5 + 1;
 
-      <div class="row">
-        <span class="label">Receipt No:</span>
-        <span class="value">INV-${escapeHtml(data.invoiceId.slice(0, 8).toUpperCase())}</span>
-      </div>
-      <div class="row">
-        <span class="label">Date:</span>
-        <span class="value">${escapeHtml(formattedDate)}</span>
-      </div>
-      
-      <div class="divider"></div>
-      
-      <div class="row">
-        <span class="label">Patient:</span>
-        <span class="value">${escapeHtml(data.patientName)}</span>
-      </div>
-      ${data.patientMRN ? `
-      <div class="row">
-        <span class="label">MRN:</span>
-        <span class="value">${escapeHtml(data.patientMRN)}</span>
-      </div>
-      ` : ""}
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(90, 90, 90);
+  const infoParts: string[] = [];
+  if (data.hospitalAddress) infoParts.push(data.hospitalAddress.replace(/\n/g, ", "));
+  if (data.hospitalPhone) infoParts.push(`Tel: ${data.hospitalPhone}`);
+  if (data.licenseNumber) infoParts.push(`Lic: ${data.licenseNumber}`);
+  if (data.taxId) infoParts.push(`TIN: ${data.taxId}`);
 
-      <div class="total-row">
-        <span>TOTAL AMOUNT</span>
-        <span>${escapeHtml(formattedAmount)}</span>
-      </div>
+  if (infoParts.length > 0) {
+    const infoLines = doc.splitTextToSize(infoParts.join(" | "), 70);
+    doc.text(infoLines, pageWidth / 2, y, { align: "center" });
+    y += infoLines.length * 3.5 + 2;
+  }
 
-      <div class="status ${data.status === "paid" ? "paid" : "unpaid"}">
-        ${data.status === "paid" ? "✓ PAYMENT RECEIVED" : "⏳ PAYMENT PENDING"}
-      </div>
+  doc.setDrawColor(r, g, b);
+  doc.setLineWidth(0.4);
+  doc.line(6, y, pageWidth - 6, y);
+  y += 5;
 
-      <div class="footer">
-        <div class="thank-you">${escapeHtml(data.footerNote || "Thank you for choosing us!")}</div>
-        <div>This is a computer-generated receipt.</div>
-        ${data.showPoweredBy ? `<div>Powered by MedCore</div>` : ""}
-      </div>
-    </body>
-    </html>
-  `;
+  // Title banner
+  doc.setFillColor(240, 244, 248);
+  doc.rect(6, y - 3.5, pageWidth - 12, 6.5, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(25, 25, 25);
+  doc.text("PAYMENT RECEIPT", pageWidth / 2, y + 1, { align: "center" });
+  y += 6;
 
-  const blob = new Blob([htmlContent], { type: "text/html" });
-  const url = URL.createObjectURL(blob);
+  if (data.pendingSync) {
+    doc.setFillColor(254, 243, 199);
+    doc.rect(6, y - 3, pageWidth - 12, 5.5, "F");
+    doc.setFontSize(7);
+    doc.setTextColor(146, 64, 14);
+    doc.text("OFFLINE COPY - PENDING SERVER SYNC", pageWidth / 2, y + 0.5, { align: "center" });
+    y += 6;
+  }
 
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `Receipt-INV-${data.invoiceId.slice(0, 8).toUpperCase()}.html`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const drawRow = (label: string, value: string) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 100, 100);
+    doc.text(label, 6, y);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(20, 20, 20);
+    const valLines = doc.splitTextToSize(value, 42);
+    doc.text(valLines, pageWidth - 6, y, { align: "right" });
+    y += Math.max(1, valLines.length) * 4.2;
+  };
 
-  URL.revokeObjectURL(url);
+  drawRow("Receipt No:", `INV-${data.invoiceId.slice(0, 8).toUpperCase()}`);
+  drawRow("Date:", format(data.date, "MMM d, yyyy h:mm a"));
+  y += 1;
+  doc.setDrawColor(200, 200, 200);
+  doc.line(6, y, pageWidth - 6, y);
+  y += 4;
+
+  drawRow("Patient:", data.patientName || "Walk-in Patient");
+  if (data.patientMRN) {
+    drawRow("MRN:", data.patientMRN);
+  }
+
+  y += 2;
+  doc.setDrawColor(r, g, b);
+  doc.setLineWidth(0.5);
+  doc.line(6, y, pageWidth - 6, y);
+  y += 5;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("TOTAL", 6, y);
+  doc.setTextColor(r, g, b);
+  doc.text(pdfCurrency(data.currencySymbol, data.amount), pageWidth - 6, y, { align: "right" });
+  y += 3;
+
+  doc.line(6, y, pageWidth - 6, y);
+  y += 6;
+
+  // Status badge
+  const isPaid = data.status === "paid";
+  doc.setFillColor(isPaid ? 212 : 255, isPaid ? 237 : 243, isPaid ? 218 : 205);
+  doc.rect(6, y - 3.5, pageWidth - 12, 7, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(isPaid ? 21 : 133, isPaid ? 87 : 100, isPaid ? 36 : 4);
+  doc.text(isPaid ? "PAYMENT RECEIVED" : "PAYMENT PENDING", pageWidth / 2, y + 1, { align: "center" });
+  y += 9;
+
+  // Footer
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(95, 95, 95);
+  const footerLines = doc.splitTextToSize(data.footerNote || "Thank you for choosing us!", 68);
+  doc.text(footerLines, pageWidth / 2, y, { align: "center" });
+  y += footerLines.length * 3.5 + 1;
+  doc.setFontSize(6.8);
+  doc.text("Computer-generated official receipt", pageWidth / 2, y, { align: "center" });
+  if (data.showPoweredBy) {
+    y += 3.5;
+    doc.text("Powered by MedCore", pageWidth / 2, y, { align: "center" });
+  }
+
+  doc.save(`Receipt-INV-${data.invoiceId.slice(0, 8).toUpperCase()}.pdf`);
 };

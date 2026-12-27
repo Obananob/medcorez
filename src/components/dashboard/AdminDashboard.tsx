@@ -17,6 +17,10 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOrganization } from "@/hooks/useOrganization";
+import { useOffline } from "@/contexts/OfflineContext";
+import { cacheGetTable } from "@/lib/offlineDb";
+import { isLikelyNetworkError } from "@/lib/offlineSync";
 import { useNavigate } from "react-router-dom";
 import {
   format,
@@ -25,12 +29,12 @@ import {
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
-  isSameDay,
   addMonths,
   subMonths,
+  subDays,
+  subYears,
   getDay,
   isToday,
-  startOfWeek,
 } from "date-fns";
 import { useState } from "react";
 import {
@@ -45,167 +49,364 @@ import {
   Area,
 } from "recharts";
 
+function computeDelta(todayCount: number, yesterdayCount: number): {
+  label: string;
+  subtitle: string;
+  up: boolean;
+} {
+  if (todayCount === 0 && yesterdayCount === 0) {
+    return { label: "0%", subtitle: "No activity yet today", up: true };
+  }
+  const diff = todayCount - yesterdayCount;
+  if (yesterdayCount === 0) {
+    return {
+      label: `+${todayCount}`,
+      subtitle: `${todayCount} new today`,
+      up: true,
+    };
+  }
+  const pct = Math.round((diff / yesterdayCount) * 100);
+  const sign = pct > 0 ? "+" : "";
+  return {
+    label: `${sign}${pct}%`,
+    subtitle:
+      diff === 0
+        ? "Same as yesterday"
+        : `${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than yesterday`,
+    up: diff >= 0,
+  };
+}
+
 export function AdminDashboard() {
   const today = new Date();
+  const yesterday = subDays(today, 1);
   const { profile } = useAuth();
+  const { currencySymbol } = useOrganization();
+  const { isOnline } = useOffline();
   const navigate = useNavigate();
+  const orgId = profile?.organization_id || null;
   const [calendarMonth, setCalendarMonth] = useState(today);
   const [revenueView, setRevenueView] = useState<"Week" | "Month" | "Year">("Week");
 
-  // Fetch total patients
-  const { data: patientsCount, isLoading: loadingPatients } = useQuery({
-    queryKey: ["admin-dash-patients"],
+  // Fetch patients totals + today vs yesterday registrations
+  const { data: patientMetrics, isLoading: loadingPatients } = useQuery({
+    queryKey: ["admin-dash-patients", orgId],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("patients")
-        .select("*", { count: "exact", head: true });
-      if (error) throw error;
-      return count || 0;
+      if (!orgId) return { total: 0, today: 0, yesterday: 0 };
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "patients");
+        const tStart = startOfDay(today).toISOString();
+        const tEnd = endOfDay(today).toISOString();
+        const yStart = startOfDay(yesterday).toISOString();
+        const yEnd = endOfDay(yesterday).toISOString();
+        return {
+          total: cached.length,
+          today: cached.filter((p) => p.created_at >= tStart && p.created_at <= tEnd).length,
+          yesterday: cached.filter((p) => p.created_at >= yStart && p.created_at <= yEnd).length,
+        };
+      }
+      const [totalRes, todayRes, yesterdayRes] = await Promise.all([
+        supabase.from("patients").select("*", { count: "exact", head: true }).eq("organization_id", orgId),
+        supabase
+          .from("patients")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("created_at", startOfDay(today).toISOString())
+          .lte("created_at", endOfDay(today).toISOString()),
+        supabase
+          .from("patients")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("created_at", startOfDay(yesterday).toISOString())
+          .lte("created_at", endOfDay(yesterday).toISOString()),
+      ]);
+      if (totalRes.error) throw totalRes.error;
+      return {
+        total: totalRes.count || 0,
+        today: todayRes.count || 0,
+        yesterday: yesterdayRes.count || 0,
+      };
     },
+    enabled: !!orgId,
   });
 
-  // Fetch today's appointments
-  const { data: todayAppointmentsCount, isLoading: loadingTodayApts } = useQuery({
-    queryKey: ["admin-dash-today-apts"],
+  // Fetch today's vs yesterday's appointments
+  const { data: appointmentMetrics, isLoading: loadingTodayApts } = useQuery({
+    queryKey: ["admin-dash-today-apts", orgId],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("appointments")
-        .select("*", { count: "exact", head: true })
-        .gte("appointment_date", startOfDay(today).toISOString())
-        .lte("appointment_date", endOfDay(today).toISOString());
-      if (error) throw error;
-      return count || 0;
+      if (!orgId) return { today: 0, yesterday: 0 };
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "appointments");
+        const tStart = startOfDay(today).toISOString();
+        const tEnd = endOfDay(today).toISOString();
+        const yStart = startOfDay(yesterday).toISOString();
+        const yEnd = endOfDay(yesterday).toISOString();
+        return {
+          today: cached.filter((a) => a.appointment_date >= tStart && a.appointment_date <= tEnd).length,
+          yesterday: cached.filter((a) => a.appointment_date >= yStart && a.appointment_date <= yEnd).length,
+        };
+      }
+      const [todayRes, yesterdayRes] = await Promise.all([
+        supabase
+          .from("appointments")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("appointment_date", startOfDay(today).toISOString())
+          .lte("appointment_date", endOfDay(today).toISOString()),
+        supabase
+          .from("appointments")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("appointment_date", startOfDay(yesterday).toISOString())
+          .lte("appointment_date", endOfDay(yesterday).toISOString()),
+      ]);
+      if (todayRes.error) throw todayRes.error;
+      return {
+        today: todayRes.count || 0,
+        yesterday: yesterdayRes.count || 0,
+      };
     },
+    enabled: !!orgId,
   });
 
-  // Fetch total invoices
-  const { data: invoicesCount, isLoading: loadingInvoices } = useQuery({
-    queryKey: ["admin-dash-invoices"],
+  // Fetch invoices total + today vs yesterday
+  const { data: invoiceMetrics, isLoading: loadingInvoices } = useQuery({
+    queryKey: ["admin-dash-invoices", orgId],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("invoices")
-        .select("*", { count: "exact", head: true });
-      if (error) throw error;
-      return count || 0;
+      if (!orgId) return { total: 0, today: 0, yesterday: 0 };
+      const [totalRes, todayRes, yesterdayRes] = await Promise.all([
+        supabase.from("invoices").select("*", { count: "exact", head: true }).eq("organization_id", orgId),
+        supabase
+          .from("invoices")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("created_at", startOfDay(today).toISOString())
+          .lte("created_at", endOfDay(today).toISOString()),
+        supabase
+          .from("invoices")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .gte("created_at", startOfDay(yesterday).toISOString())
+          .lte("created_at", endOfDay(yesterday).toISOString()),
+      ]);
+      if (totalRes.error) throw totalRes.error;
+      return {
+        total: totalRes.count || 0,
+        today: todayRes.count || 0,
+        yesterday: yesterdayRes.count || 0,
+      };
     },
+    enabled: !!orgId && isOnline,
   });
 
-  // Fetch active staff
-  const { data: staffCount, isLoading: loadingStaff } = useQuery({
-    queryKey: ["admin-dash-staff"],
+  // Fetch active vs total staff
+  const { data: staffMetrics, isLoading: loadingStaff } = useQuery({
+    queryKey: ["admin-dash-staff", orgId],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("staff")
-        .select("*", { count: "exact", head: true });
-      if (error) throw error;
-      return count || 0;
+      if (!orgId) return { active: 0, total: 0 };
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "staff");
+        return {
+          active: cached.filter((s) => s.is_active !== false).length,
+          total: cached.length,
+        };
+      }
+      const [activeRes, totalRes] = await Promise.all([
+        supabase
+          .from("staff")
+          .select("*", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .eq("is_active", true),
+        supabase.from("staff").select("*", { count: "exact", head: true }).eq("organization_id", orgId),
+      ]);
+      if (activeRes.error) throw activeRes.error;
+      return {
+        active: activeRes.count || 0,
+        total: totalRes.count || 0,
+      };
     },
+    enabled: !!orgId,
   });
 
   // Fetch today's appointment list
   const { data: todayAppointmentsList, isLoading: loadingTodayList } = useQuery({
-    queryKey: ["admin-dash-today-list"],
+    queryKey: ["admin-dash-today-list", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`
-          id,
-          appointment_date,
-          reason_for_visit,
-          status,
-          patients (first_name, last_name),
-          doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
-        `)
-        .gte("appointment_date", startOfDay(today).toISOString())
-        .lte("appointment_date", endOfDay(today).toISOString())
-        .order("appointment_date", { ascending: true })
-        .limit(5);
-      if (error) throw error;
-      return data || [];
+      if (!orgId) return [];
+      const start = startOfDay(today).toISOString();
+      const end = endOfDay(today).toISOString();
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "appointments");
+        return cached
+          .filter((a) => a.appointment_date >= start && a.appointment_date <= end)
+          .sort((a, b) => (a.appointment_date || "").localeCompare(b.appointment_date || ""))
+          .slice(0, 5);
+      }
+      try {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select(`
+            id,
+            appointment_date,
+            reason_for_visit,
+            status,
+            patients (first_name, last_name),
+            doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
+          `)
+          .eq("organization_id", orgId)
+          .gte("appointment_date", start)
+          .lte("appointment_date", end)
+          .order("appointment_date", { ascending: true })
+          .limit(5);
+        if (error) throw error;
+        return data || [];
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          const cached = await cacheGetTable<any>(orgId, "appointments");
+          return cached.filter((a) => a.appointment_date >= start && a.appointment_date <= end).slice(0, 5);
+        }
+        throw err;
+      }
     },
+    enabled: !!orgId,
   });
 
-  // Fetch recent patients for chart mock (last 7 days patient registrations)
+  // Fetch recent patients (last 7 days registrations)
   const { data: recentPatients } = useQuery({
-    queryKey: ["admin-dash-recent-patients"],
+    queryKey: ["admin-dash-recent-patients", orgId],
     queryFn: async () => {
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      if (!orgId) return [];
+      const sevenDaysAgo = startOfDay(subDays(today, 6)).toISOString();
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "patients");
+        return cached.filter((p) => p.created_at >= sevenDaysAgo);
+      }
       const { data, error } = await supabase
         .from("patients")
         .select("created_at, gender")
-        .gte("created_at", sevenDaysAgo.toISOString())
+        .eq("organization_id", orgId)
+        .gte("created_at", sevenDaysAgo)
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data || [];
     },
+    enabled: !!orgId,
   });
 
-  // Fetch revenue data (invoices)
+  // Fetch revenue data dynamically matching selected Week / Month / Year view
   const { data: revenueData } = useQuery({
-    queryKey: ["admin-dash-revenue"],
+    queryKey: ["admin-dash-revenue", orgId, revenueView],
     queryFn: async () => {
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      if (!orgId) return [];
+      const rangeStart =
+        revenueView === "Week"
+          ? startOfDay(subDays(today, 6))
+          : revenueView === "Month"
+          ? startOfDay(subDays(today, 29))
+          : startOfDay(subYears(today, 1));
+
       const { data, error } = await supabase
         .from("invoices")
         .select("total_amount, created_at, status")
-        .gte("created_at", thirtyDaysAgo.toISOString())
+        .eq("organization_id", orgId)
+        .gte("created_at", rangeStart.toISOString())
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data || [];
     },
+    enabled: !!orgId && isOnline,
   });
 
-  // Fetch staff list for schedule widget
+  // Fetch staff list for duty widget
   const { data: staffList } = useQuery({
-    queryKey: ["admin-dash-staff-list"],
+    queryKey: ["admin-dash-staff-list", orgId],
     queryFn: async () => {
+      if (!orgId) return [];
+      if (!isOnline) {
+        const cached = await cacheGetTable<any>(orgId, "staff");
+        return cached.filter((s) => s.is_active !== false).slice(0, 4);
+      }
       const { data, error } = await supabase
         .from("staff")
         .select("id, first_name, last_name, role, is_active")
+        .eq("organization_id", orgId)
         .eq("is_active", true)
         .limit(4);
       if (error) throw error;
       return data || [];
     },
+    enabled: !!orgId,
   });
 
-  // Build patient overview chart data
+  // Build patient overview chart data (last 7 days)
   const patientChartData = (() => {
-    if (!recentPatients) return [];
     const days: Record<string, { name: string; male: number; female: number; other: number }> = {};
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
+      const d = subDays(today, i);
       const key = format(d, "d MMM");
       days[key] = { name: key, male: 0, female: 0, other: 0 };
     }
-    recentPatients.forEach((p) => {
+    (recentPatients || []).forEach((p: any) => {
       const key = format(new Date(p.created_at), "d MMM");
       if (days[key]) {
-        if (p.gender === "male") days[key].male++;
-        else if (p.gender === "female") days[key].female++;
+        const g = (p.gender || "").toLowerCase();
+        if (g === "male") days[key].male++;
+        else if (g === "female") days[key].female++;
         else days[key].other++;
       }
     });
     return Object.values(days);
   })();
 
-  // Build revenue chart data
+  // Build revenue chart data accurately by Week / Month / Year
   const revenueChartData = (() => {
-    if (!revenueData) return [];
-    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const grouped: Record<string, { name: string; income: number; expense: number }> = {};
-    dayNames.forEach((d) => (grouped[d] = { name: d, income: 0, expense: 0 }));
-    revenueData.forEach((inv) => {
-      const dayName = format(new Date(inv.created_at), "EEE");
-      if (grouped[dayName]) {
-        if (inv.status === "paid") grouped[dayName].income += Number(inv.total_amount);
-        else grouped[dayName].expense += Number(inv.total_amount);
+    const buckets = new Map<string, { name: string; paid: number; unpaid: number }>();
+
+    if (revenueView === "Week") {
+      for (let i = 6; i >= 0; i--) {
+        const d = subDays(today, i);
+        const key = format(d, "yyyy-MM-dd");
+        buckets.set(key, { name: format(d, "EEE d"), paid: 0, unpaid: 0 });
       }
-    });
-    return dayNames.map((d) => grouped[d]);
+      (revenueData || []).forEach((inv: any) => {
+        const key = format(new Date(inv.created_at), "yyyy-MM-dd");
+        const entry = buckets.get(key);
+        if (entry) {
+          if (inv.status === "paid") entry.paid += Number(inv.total_amount) || 0;
+          else entry.unpaid += Number(inv.total_amount) || 0;
+        }
+      });
+    } else if (revenueView === "Month") {
+      for (let i = 29; i >= 0; i--) {
+        const d = subDays(today, i);
+        const key = format(d, "yyyy-MM-dd");
+        buckets.set(key, { name: format(d, "d MMM"), paid: 0, unpaid: 0 });
+      }
+      (revenueData || []).forEach((inv: any) => {
+        const key = format(new Date(inv.created_at), "yyyy-MM-dd");
+        const entry = buckets.get(key);
+        if (entry) {
+          if (inv.status === "paid") entry.paid += Number(inv.total_amount) || 0;
+          else entry.unpaid += Number(inv.total_amount) || 0;
+        }
+      });
+    } else {
+      for (let i = 11; i >= 0; i--) {
+        const d = subMonths(today, i);
+        const key = format(d, "yyyy-MM");
+        buckets.set(key, { name: format(d, "MMM yy"), paid: 0, unpaid: 0 });
+      }
+      (revenueData || []).forEach((inv: any) => {
+        const key = format(new Date(inv.created_at), "yyyy-MM");
+        const entry = buckets.get(key);
+        if (entry) {
+          if (inv.status === "paid") entry.paid += Number(inv.total_amount) || 0;
+          else entry.unpaid += Number(inv.total_amount) || 0;
+        }
+      });
+    }
+
+    return Array.from(buckets.values());
   })();
 
   // Calendar helpers
@@ -230,42 +431,48 @@ export function AdminDashboard() {
     }
   };
 
+  const invDelta = computeDelta(invoiceMetrics?.today || 0, invoiceMetrics?.yesterday || 0);
+  const patDelta = computeDelta(patientMetrics?.today || 0, patientMetrics?.yesterday || 0);
+  const aptDelta = computeDelta(appointmentMetrics?.today || 0, appointmentMetrics?.yesterday || 0);
+  const activeStaffCount = staffMetrics?.active || 0;
+  const totalStaffCount = staffMetrics?.total || 0;
+
   const statCards = [
     {
       title: "Total Invoices",
-      value: invoicesCount,
+      value: invoiceMetrics?.total ?? 0,
       loading: loadingInvoices,
       icon: FileText,
-      trend: "+2.14%",
-      trendUp: true,
-      subtitle: "56 more than yesterday",
+      trend: invDelta.label,
+      trendUp: invDelta.up,
+      subtitle: `${invoiceMetrics?.today || 0} created today (${invDelta.subtitle.toLowerCase()})`,
     },
     {
       title: "Total Patients",
-      value: patientsCount,
+      value: patientMetrics?.total ?? 0,
       loading: loadingPatients,
       icon: Users,
-      trend: "+3.78%",
-      trendUp: true,
-      subtitle: "45 more than yesterday",
+      trend: patDelta.label,
+      trendUp: patDelta.up,
+      subtitle: `${patientMetrics?.today || 0} registered today`,
     },
     {
-      title: "Appointments",
-      value: todayAppointmentsCount,
+      title: "Today's Visits",
+      value: appointmentMetrics?.today ?? 0,
       loading: loadingTodayApts,
       icon: Calendar,
-      trend: "-1.56%",
-      trendUp: false,
-      subtitle: "Today's count",
+      trend: aptDelta.label,
+      trendUp: aptDelta.up,
+      subtitle: aptDelta.subtitle,
     },
     {
       title: "Active Staff",
-      value: staffCount,
+      value: activeStaffCount,
       loading: loadingStaff,
       icon: BedDouble,
-      trend: "+1.64%",
+      trend: `${totalStaffCount > 0 ? Math.round((activeStaffCount / totalStaffCount) * 100) : 0}%`,
       trendUp: true,
-      subtitle: `${staffCount || 0} on duty`,
+      subtitle: `${activeStaffCount} of ${totalStaffCount} active accounts`,
     },
   ];
 
@@ -274,10 +481,10 @@ export function AdminDashboard() {
       {/* Welcome header */}
       <div>
         <h1 className="text-2xl font-bold text-foreground">
-          Welcome back, {profile?.first_name || "Admin"} 👋
+          Welcome back, {profile?.first_name || "Admin"}
         </h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Here's what's happening at your facility today.
+          Live facility metrics and today's clinical activity.
         </p>
       </div>
 
@@ -294,9 +501,7 @@ export function AdminDashboard() {
                   </div>
                   <span className="text-xs font-medium text-muted-foreground">{stat.title}</span>
                 </div>
-                <button className="text-muted-foreground hover:text-foreground">
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
+                <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent className="px-4 pb-4 pt-1">
                 <div className="flex items-end justify-between">
@@ -408,7 +613,7 @@ export function AdminDashboard() {
                 <BarChart data={patientChartData} barGap={2}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "hsl(var(--card))",
@@ -431,13 +636,13 @@ export function AdminDashboard() {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-sm font-semibold">Revenue</CardTitle>
+                <CardTitle className="text-sm font-semibold">Revenue ({currencySymbol})</CardTitle>
                 <div className="flex gap-3 text-xs mt-1">
                   <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-primary" /> Income
+                    <span className="h-2 w-2 rounded-full bg-primary" /> Paid
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-destructive/50" /> Pending
+                    <span className="h-2 w-2 rounded-full bg-destructive/60" /> Unpaid
                   </span>
                 </div>
               </div>
@@ -472,6 +677,7 @@ export function AdminDashboard() {
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                   <Tooltip
+                    formatter={(value: number) => `${currencySymbol}${Number(value).toLocaleString()}`}
                     contentStyle={{
                       backgroundColor: "hsl(var(--card))",
                       border: "1px solid hsl(var(--border))",
@@ -481,10 +687,20 @@ export function AdminDashboard() {
                   />
                   <Area
                     type="monotone"
-                    dataKey="income"
+                    dataKey="paid"
+                    name="Paid"
                     stroke="hsl(var(--primary))"
                     fill="url(#incomeGradient)"
                     strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="unpaid"
+                    name="Unpaid"
+                    stroke="hsl(var(--destructive))"
+                    fill="transparent"
+                    strokeDasharray="4 4"
+                    strokeWidth={1.5}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -528,7 +744,7 @@ export function AdminDashboard() {
               </div>
             ) : todayAppointmentsList && todayAppointmentsList.length > 0 ? (
               <div className="space-y-2">
-                {todayAppointmentsList.map((apt) => (
+                {todayAppointmentsList.map((apt: any) => (
                   <div
                     key={apt.id}
                     className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer group"
@@ -574,20 +790,20 @@ export function AdminDashboard() {
           </CardContent>
         </Card>
 
-        {/* Staff on Duty */}
+        {/* Staff Directory Preview */}
         <Card className="border-border/50">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold">Staff on Duty</CardTitle>
-              <button className="text-muted-foreground hover:text-foreground">
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
+              <CardTitle className="text-sm font-semibold">Active Staff</CardTitle>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("/staff")}>
+                Manage
+              </Button>
             </div>
           </CardHeader>
           <CardContent>
             {staffList && staffList.length > 0 ? (
               <div className="space-y-3">
-                {staffList.map((staff) => (
+                {staffList.map((staff: any) => (
                   <div key={staff.id} className="flex items-center gap-3">
                     <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                       <span className="text-xs font-semibold text-primary">
@@ -601,15 +817,8 @@ export function AdminDashboard() {
                       </p>
                       <p className="text-xs text-muted-foreground capitalize">{staff.role?.replace("_", " ")}</p>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={`text-[10px] ${
-                        staff.is_active
-                          ? "text-success border-success/30 bg-success/10"
-                          : "text-muted-foreground border-border"
-                      }`}
-                    >
-                      {staff.is_active ? "Available" : "Off Duty"}
+                    <Badge variant="outline" className="text-[10px] text-success border-success/30 bg-success/10">
+                      Active
                     </Badge>
                   </div>
                 ))}
@@ -617,7 +826,7 @@ export function AdminDashboard() {
             ) : (
               <div className="text-center py-8">
                 <Users className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
-                <p className="text-xs text-muted-foreground">No staff data</p>
+                <p className="text-xs text-muted-foreground">No active staff</p>
               </div>
             )}
           </CardContent>

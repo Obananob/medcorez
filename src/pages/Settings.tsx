@@ -26,6 +26,7 @@ import {
 } from "@/lib/offlineSync";
 import { kvDelete } from "@/lib/offlineDb";
 import { getContrastForeground, getContrastRatioWithWhite } from "@/utils/htmlEscape";
+import { extractColorsFromImageFile } from "@/utils/extractLogoColor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,7 +40,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import {
+  CAPABILITIES,
+  CapabilityKey,
+  DEFAULT_ROLE_PERMISSIONS,
+  STAFF_ROLES,
+  StaffRoleKey,
+} from "@/constants/permissions";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
@@ -74,7 +82,10 @@ import {
   AlertTriangle,
   Cross,
   BedDouble,
+  Sparkles,
+  ShieldCheck,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 const Settings = () => {
   const { profile } = useAuth();
@@ -105,6 +116,7 @@ const Settings = () => {
   const [removingLogo, setRemovingLogo] = useState(false);
   const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
   const [showClearCacheDialog, setShowClearCacheDialog] = useState(false);
+  const [extractedPalette, setExtractedPalette] = useState<string[]>([]);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   const [coreForm, setCoreForm] = useState({
@@ -213,18 +225,43 @@ const Settings = () => {
 
       const logoUrlWithCache = `${publicUrl}?t=${Date.now()}`;
 
+      // Extract dominant brand colors from the uploaded logo
+      const { primary: extractedPrimary, palette } = await extractColorsFromImageFile(file);
+      setExtractedPalette(palette);
+
+      const updatePayload: { logo_url: string; primary_color?: string } = {
+        logo_url: logoUrlWithCache,
+      };
+      if (extractedPrimary) {
+        updatePayload.primary_color = extractedPrimary;
+      }
+
       const { error: updateError } = await supabase
         .from("organizations")
-        .update({ logo_url: logoUrlWithCache })
+        .update(updatePayload)
         .eq("id", orgId);
 
       if (updateError) throw updateError;
 
-      setCoreForm((prev) => ({ ...prev, logo_url: logoUrlWithCache }));
-      updateCachedOrganization({ logo_url: logoUrlWithCache });
+      setCoreForm((prev) => ({
+        ...prev,
+        logo_url: logoUrlWithCache,
+        ...(extractedPrimary ? { primary_color: extractedPrimary } : {}),
+      }));
+      if (extractedPrimary) {
+        applyBrandColor(extractedPrimary);
+      }
+      updateCachedOrganization({
+        logo_url: logoUrlWithCache,
+        ...(extractedPrimary ? { primary_color: extractedPrimary } : {}),
+      });
       await cacheOrganizationLogoAsDataUrl(orgId, logoUrlWithCache);
       queryClient.invalidateQueries({ queryKey: ["organization"] });
-      toast.success("Hospital logo updated");
+      toast.success(
+        extractedPrimary
+          ? `Logo uploaded & theme color (${extractedPrimary}) matched automatically`
+          : "Hospital logo updated"
+      );
     } catch (error: any) {
       toast.error("Failed to upload logo: " + error.message);
     } finally {
@@ -443,7 +480,7 @@ const Settings = () => {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid grid-cols-2 sm:grid-cols-5 w-full h-auto gap-1 p-1">
+        <TabsList className="grid grid-cols-3 sm:grid-cols-6 w-full h-auto gap-1 p-1">
           <TabsTrigger value="identity" className="gap-1.5 text-xs sm:text-sm py-2">
             <Building className="h-4 w-4" />
             Branding
@@ -459,6 +496,10 @@ const Settings = () => {
           <TabsTrigger value="clinical" className="gap-1.5 text-xs sm:text-sm py-2">
             <SlidersHorizontal className="h-4 w-4" />
             Clinical
+          </TabsTrigger>
+          <TabsTrigger value="permissions" className="gap-1.5 text-xs sm:text-sm py-2">
+            <ShieldCheck className="h-4 w-4" />
+            Roles
           </TabsTrigger>
           <TabsTrigger value="offline" className="gap-1.5 text-xs sm:text-sm py-2">
             <Database className="h-4 w-4" />
@@ -620,6 +661,41 @@ const Settings = () => {
                       <AlertTriangle className="h-3.5 w-3.5" />
                       Light color detected — button text switched to dark for readability.
                     </p>
+                  )}
+                  {extractedPalette.length > 0 && (
+                    <div className="pt-1 space-y-1.5">
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Sparkles className="h-3 w-3 text-primary" />
+                        Detected from your logo (click to apply):
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {extractedPalette.map((hex) => {
+                          const isSelected = coreForm.primary_color.toUpperCase() === hex.toUpperCase();
+                          return (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => {
+                                setCoreForm((prev) => ({ ...prev, primary_color: hex }));
+                                applyBrandColor(hex);
+                              }}
+                              className={`h-7 px-2 rounded-md border text-[11px] font-mono flex items-center gap-1.5 transition-all cursor-pointer ${
+                                isSelected
+                                  ? "ring-2 ring-primary ring-offset-1 border-primary"
+                                  : "hover:border-foreground/40"
+                              }`}
+                              title={`Apply ${hex}`}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 rounded-sm border border-black/10"
+                                style={{ backgroundColor: hex }}
+                              />
+                              {hex}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1081,7 +1157,93 @@ const Settings = () => {
           </Card>
         </TabsContent>
 
-        {/* ── Tab 5: Offline & Device Preferences ── */}
+        {/* ── Tab 5: Role Permissions Matrix ── */}
+        <TabsContent value="permissions" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <ShieldCheck className="h-5 w-5 text-primary" />
+                    Staff Role Access Matrix
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    Configure what each role can access in your hospital (useful when staff handle multiple duties). Admins always have full access.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setExtForm((prev) => ({
+                      ...prev,
+                      role_permissions: DEFAULT_ROLE_PERMISSIONS,
+                    }))
+                  }
+                >
+                  Reset Defaults
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/40 border-b">
+                      <th className="text-left p-3 font-medium">Module / Capability</th>
+                      {STAFF_ROLES.map((r) => (
+                        <th key={r.key} className="text-center p-3 font-medium text-xs whitespace-nowrap">
+                          {r.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {CAPABILITIES.map((cap) => (
+                      <tr key={cap.key} className="hover:bg-muted/20">
+                        <td className="p-3">
+                          <p className="font-medium text-xs sm:text-sm">{cap.label}</p>
+                          <p className="text-[11px] text-muted-foreground">{cap.description}</p>
+                        </td>
+                        {STAFF_ROLES.map((r) => {
+                          const list = extForm.role_permissions?.[r.key as StaffRoleKey] || [];
+                          const checked = list.includes(cap.key as CapabilityKey);
+                          return (
+                            <td key={r.key} className="p-3 text-center">
+                              <div className="flex justify-center">
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={(val) => {
+                                    const nextForRole = val
+                                      ? Array.from(new Set([...list, cap.key]))
+                                      : list.filter((c) => c !== cap.key);
+                                    setExtForm((prev) => ({
+                                      ...prev,
+                                      role_permissions: {
+                                        ...prev.role_permissions,
+                                        [r.key]: nextForRole,
+                                      },
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-3">
+                Click <strong>Save Changes</strong> above to apply updated permissions across your facility.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ── Tab 6: Offline & Device Preferences ── */}
         <TabsContent value="offline" className="space-y-6">
           <Card>
             <CardHeader>

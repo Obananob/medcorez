@@ -39,28 +39,70 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
   const { profile } = useAuth();
   const { isOnline, queueMutation } = useOffline();
   const [loading, setLoading] = useState(false);
+  const [existingVitalId, setExistingVitalId] = useState<string | null>(null);
   const [vitals, setVitals] = useState({
     temperature: "",
     bp_systolic: "",
     bp_diastolic: "",
     heart_rate: "",
+    respiratory_rate: "",
     weight: "",
     height: "",
   });
 
-  // Reset form when modal opens
+  // Load existing vitals when editing an already-triaged patient (no duplicate/conflict!)
   useEffect(() => {
-    if (open) {
+    if (!open || !appointment?.id) return;
+    let active = true;
+
+    const resetEmpty = () => {
+      setExistingVitalId(null);
       setVitals({
         temperature: "",
         bp_systolic: "",
         bp_diastolic: "",
         heart_rate: "",
+        respiratory_rate: "",
         weight: "",
         height: "",
       });
+    };
+
+    if (!isOnline) {
+      resetEmpty();
+      return;
     }
-  }, [open]);
+
+    supabase
+      .from("vitals")
+      .select("*")
+      .eq("appointment_id", appointment.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data) {
+          const v = data as any;
+          setExistingVitalId(v.id);
+          setVitals({
+            temperature: v.temperature !== null ? String(v.temperature) : "",
+            bp_systolic: v.blood_pressure_systolic !== null ? String(v.blood_pressure_systolic) : "",
+            bp_diastolic: v.blood_pressure_diastolic !== null ? String(v.blood_pressure_diastolic) : "",
+            heart_rate: v.heart_rate !== null ? String(v.heart_rate) : "",
+            respiratory_rate: v.respiratory_rate !== null && v.respiratory_rate !== undefined ? String(v.respiratory_rate) : "",
+            weight: v.weight_kg !== null ? String(v.weight_kg) : "",
+            height: v.height_cm !== null ? String(v.height_cm) : "",
+          });
+        } else {
+          resetEmpty();
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, appointment?.id, isOnline]);
 
   // CDSS: Calculate BMI using utility
   const bmiResult = calculateBMI(
@@ -80,12 +122,13 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
   const handleSaveVitals = async () => {
     if (!appointment || !profile?.organization_id) return;
 
-    const vitalsPayload = {
+    const vitalsPayload: Record<string, any> = {
       appointment_id: appointment.id,
       temperature: vitals.temperature ? parseFloat(vitals.temperature) : null,
       blood_pressure_systolic: vitals.bp_systolic ? parseInt(vitals.bp_systolic) : null,
       blood_pressure_diastolic: vitals.bp_diastolic ? parseInt(vitals.bp_diastolic) : null,
       heart_rate: vitals.heart_rate ? parseInt(vitals.heart_rate) : null,
+      respiratory_rate: vitals.respiratory_rate ? parseInt(vitals.respiratory_rate) : null,
       weight_kg: vitals.weight ? parseFloat(vitals.weight) : null,
       height_cm: vitals.height ? parseFloat(vitals.height) : null,
     };
@@ -93,13 +136,12 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
     const patientLabel = `${appointment.patients?.first_name || ""} ${appointment.patients?.last_name || ""}`.trim() || "Patient";
 
     const saveOffline = async () => {
-      const vitalsId = generateOfflineId();
       await queueMutation({
         table: "vitals",
-        operation: "insert",
-        record_id: vitalsId,
+        operation: existingVitalId ? "update" : "insert",
+        record_id: existingVitalId || generateOfflineId(),
         payload: vitalsPayload,
-        label: `Triage vitals: ${patientLabel}`,
+        label: `${existingVitalId ? "Update" : "Triage"} vitals: ${patientLabel}`,
       });
       await queueMutation({
         table: "appointments",
@@ -109,7 +151,7 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
         label: `Check-in status: ${patientLabel} → waiting`,
       });
       toast({
-        title: "Vitals saved offline",
+        title: existingVitalId ? "Updated vitals saved offline" : "Vitals saved offline",
         description: `${patientLabel} is queued to sync when connection returns.`,
       });
       onSuccess();
@@ -123,8 +165,16 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
         return;
       }
 
-      const { error: vitalsError } = await supabase.from("vitals").insert(vitalsPayload);
-      if (vitalsError) throw vitalsError;
+      if (existingVitalId) {
+        const { error: vitalsError } = await supabase
+          .from("vitals")
+          .update(vitalsPayload)
+          .eq("id", existingVitalId);
+        if (vitalsError) throw vitalsError;
+      } else {
+        const { error: vitalsError } = await supabase.from("vitals").insert(vitalsPayload);
+        if (vitalsError) throw vitalsError;
+      }
 
       const { error: updateError } = await supabase
         .from("appointments")
@@ -133,8 +183,8 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
       if (updateError) throw updateError;
 
       toast({
-        title: "Patient sent to Doctor",
-        description: `${patientLabel} is now waiting for the doctor.`,
+        title: existingVitalId ? "Triage Updated" : "Patient sent to Doctor",
+        description: `${patientLabel} vitals ${existingVitalId ? "updated" : "recorded"} and ready for the doctor.`,
       });
 
       onSuccess();
@@ -246,18 +296,32 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
             </div>
           </div>
 
-          {/* Heart Rate */}
-          <div className="space-y-2">
-            <Label className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-muted-foreground" />
-              Heart Rate (bpm)
-            </Label>
-            <Input
-              type="number"
-              placeholder="72"
-              value={vitals.heart_rate}
-              onChange={(e) => setVitals({ ...vitals, heart_rate: e.target.value })}
-            />
+          {/* Heart Rate & Respiratory Rate */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-muted-foreground" />
+                Pulse Rate (b/m)
+              </Label>
+              <Input
+                type="number"
+                placeholder="72"
+                value={vitals.heart_rate}
+                onChange={(e) => setVitals({ ...vitals, heart_rate: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-muted-foreground" />
+                Resp. Rate (c/m)
+              </Label>
+              <Input
+                type="number"
+                placeholder="20"
+                value={vitals.respiratory_rate}
+                onChange={(e) => setVitals({ ...vitals, respiratory_rate: e.target.value })}
+              />
+            </div>
           </div>
 
           {/* Weight & Height */}

@@ -26,6 +26,9 @@ import Finance from "./pages/Finance";
 import Settings from "./pages/Settings";
 import ProfileSettings from "./pages/ProfileSettings";
 import LabWorkspace from "./pages/LabWorkspace";
+import WardsAndBeds from "./pages/WardsAndBeds";
+import InpatientMonitoring from "./pages/InpatientMonitoring";
+import Roster from "./pages/Roster";
 import { ProtectedLayout } from "./components/ProtectedLayout";
 import { SuperAdminRoute } from "./components/SuperAdminRoute";
 import { SuperAdminLayout } from "./components/SuperAdminLayout";
@@ -47,6 +50,7 @@ const App = () => (
                 <Route path="/" element={<PublicRoute><Landing /></PublicRoute>} />
                 <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
                 <Route path="/register" element={<PublicRoute><Auth /></PublicRoute>} />
+                <Route path="/h/:slug" element={<PublicRoute><StaffLogin /></PublicRoute>} />
                 <Route path="/h/:slug/login" element={<PublicRoute><StaffLogin /></PublicRoute>} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
@@ -158,6 +162,36 @@ const App = () => (
                     <ProtectedRoute>
                       <ProtectedLayout>
                         <LabWorkspace />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/wards"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <WardsAndBeds />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/monitoring"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <InpatientMonitoring />
+                      </ProtectedLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/roster"
+                  element={
+                    <ProtectedRoute>
+                      <ProtectedLayout>
+                        <Roster />
                       </ProtectedLayout>
                     </ProtectedRoute>
                   }

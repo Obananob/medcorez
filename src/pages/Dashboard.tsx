@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { TriageModal } from "@/components/TriageModal";
+import { ClerkPatientModal, formatDetailedAge } from "@/components/ClerkPatientModal";
 import { DoctorDashboard } from "@/components/dashboard/DoctorDashboard";
 import { PharmacistDashboard } from "@/components/dashboard/PharmacistDashboard";
 import { ReceptionistDashboard } from "@/components/dashboard/ReceptionistDashboard";
@@ -24,8 +25,9 @@ const Dashboard = () => {
   const queryClient = useQueryClient();
   const userRole = profile?.role || "admin";
 
-  // Triage modal state
+  // Triage & Clerking modal state
   const [triageOpen, setTriageOpen] = useState(false);
+  const [clerkOpen, setClerkOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<any>(null);
 
   // Fetch total patients count (admin view)
@@ -242,6 +244,11 @@ const Dashboard = () => {
     setTriageOpen(true);
   };
 
+  const handleClerkClick = (appointment: any) => {
+    setSelectedAppointment(appointment);
+    setClerkOpen(true);
+  };
+
   const handleTriageSuccess = () => {
     queryClient.invalidateQueries({ queryKey: ["nurse-triage-queue"] });
   };
@@ -302,19 +309,36 @@ const Dashboard = () => {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{apt.patients?.first_name} {apt.patients?.last_name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {calculateAge(apt.patients?.dob)} yrs • {apt.patients?.gender || "N/A"} • {format(new Date(apt.appointment_date), "h:mm a")}
+                        {formatDetailedAge(apt.patients?.dob)} • {apt.patients?.gender || "N/A"} • {format(new Date(apt.appointment_date), "h:mm a")}
                         {apt.doctor && ` • Dr. ${apt.doctor.first_name}`}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">{apt.reason_for_visit || "General Consultation"}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {getStatusBadge(apt.status)}
+                      {apt.status !== "completed" && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 text-xs"
+                          onClick={() => handleClerkClick(apt)}
+                        >
+                          <ClipboardList className="h-3 w-3 mr-1" /> Clerk
+                        </Button>
+                      )}
                       {apt.status === "scheduled" ? (
                         <Button size="sm" className="h-8 text-xs" onClick={() => handleTriageClick(apt)}>
                           <Activity className="h-3 w-3 mr-1" /> Triage
                         </Button>
                       ) : apt.status === "waiting" || apt.status === "in_progress" ? (
-                        <span className="text-[10px] text-muted-foreground">Vitals ✓</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => handleTriageClick(apt)}
+                        >
+                          <Activity className="h-3 w-3 mr-1" /> Edit Triage
+                        </Button>
                       ) : apt.status === "completed" ? (
                         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => navigate(`/consultation/${apt.id}`)}>
                           <Eye className="h-3 w-3 mr-1" /> View
@@ -334,6 +358,7 @@ const Dashboard = () => {
         </Card>
 
         <TriageModal open={triageOpen} onOpenChange={setTriageOpen} appointment={selectedAppointment} onSuccess={handleTriageSuccess} />
+        <ClerkPatientModal open={clerkOpen} onOpenChange={setClerkOpen} appointment={selectedAppointment} onSuccess={handleTriageSuccess} />
       </div>
     );
   }

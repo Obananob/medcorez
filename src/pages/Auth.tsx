@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Cross, Loader2, Upload, CheckCircle, Copy, Check } from "lucide-react";
+import { Cross, Loader2, CheckCircle, Copy, Check } from "lucide-react";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -31,7 +31,6 @@ const registerSchema = z.object({
   hospitalType: z.string().min(1, "Please select a hospital type"),
   address: z.string().min(5, "Address must be at least 5 characters"),
   phone: z.string().min(5, "Please enter a valid phone number"),
-  primaryColor: z.string().optional(),
   fullName: z.string().min(2, "Name must be at least 2 characters").max(100),
   email: z.string().email("Invalid email address").max(255),
   password: z.string().min(8, "Password must be at least 8 characters"),
@@ -56,8 +55,6 @@ const Auth = () => {
   const [hospitalType, setHospitalType] = useState("hospital");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
-  const [primaryColor, setPrimaryColor] = useState("#2E75B6");
-  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [fullName, setFullName] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
   const [registerPassword, setRegisterPassword] = useState("");
@@ -110,6 +107,38 @@ const Auth = () => {
         return;
       }
 
+      // Enforce strict portal login: only Admins & Super Admins can sign in at /auth.
+      // Clinical & support staff must use their hospital's branded /h/{slug}/login URL.
+      const { data: authUserData } = await supabase.auth.getUser();
+      if (authUserData?.user) {
+        const [{ data: saRow }, { data: profileRow }] = await Promise.all([
+          supabase.from("super_admins").select("id").eq("id", authUserData.user.id).maybeSingle(),
+          supabase.from("profiles").select("role, organization_id").eq("id", authUserData.user.id).maybeSingle(),
+        ]);
+
+        if (!saRow && profileRow && profileRow.role !== "admin") {
+          let portalHint = "your hospital's portal URL (/h/your-hospital/login)";
+          if (profileRow.organization_id) {
+            const { data: orgRow } = await supabase
+              .from("organizations")
+              .select("slug")
+              .eq("id", profileRow.organization_id)
+              .maybeSingle();
+            if (orgRow?.slug) {
+              portalHint = `${window.location.origin}/h/${orgRow.slug}/login`;
+            }
+          }
+          await supabase.auth.signOut();
+          toast({
+            title: "Use Your Hospital Portal",
+            description: `Staff members must sign in via ${portalHint}`,
+            variant: "destructive",
+          });
+          setIsLoading(false);
+          return;
+        }
+      }
+
       toast({
         title: "Welcome back!",
         description: "Redirecting to dashboard...",
@@ -138,7 +167,6 @@ const Auth = () => {
       hospitalType,
       address,
       phone,
-      primaryColor,
       fullName,
       email: registerEmail,
       password: registerPassword,
@@ -194,34 +222,6 @@ const Auth = () => {
         return;
       }
 
-      let uploadedLogoUrl = undefined;
-
-      // Handle logo upload if a file was selected
-      if (logoFile) {
-        const fileExt = logoFile.name.split('.').pop();
-        const fileName = `${Math.random()}.${fileExt}`;
-        const filePath = `${data.user.id}/${fileName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('organization-logos')
-          .upload(filePath, logoFile);
-
-        if (uploadError) {
-          toast({
-            title: "Logo upload failed",
-            description: uploadError.message,
-            variant: "destructive",
-          });
-          // We won't block the actual registration, just proceed without logo
-        } else {
-          const { data: publicUrlData } = supabase.storage
-            .from('organization-logos')
-            .getPublicUrl(filePath);
-
-          uploadedLogoUrl = publicUrlData.publicUrl;
-        }
-      }
-
       const { data: hospitalData, error: hospitalError } = await registerHospital(
         hospitalName,
         data.user.id,
@@ -230,8 +230,8 @@ const Auth = () => {
         address,
         phone,
         hospitalType,
-        primaryColor,
-        uploadedLogoUrl
+        "#2E75B6",
+        undefined
       );
 
       if (hospitalError) {
@@ -493,54 +493,6 @@ const Auth = () => {
                           disabled={isLoading}
                         />
                         {errors.address && <p className="text-xs text-destructive">{errors.address}</p>}
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="primaryColor">Theme Color</Label>
-                        <div className="flex gap-3">
-                          <Input
-                            id="primaryColor"
-                            type="color"
-                            value={primaryColor}
-                            onChange={(e) => setPrimaryColor(e.target.value)}
-                            disabled={isLoading}
-                            className="w-16 h-10 p-1 cursor-pointer"
-                          />
-                          <Input
-                            type="text"
-                            value={primaryColor}
-                            onChange={(e) => setPrimaryColor(e.target.value)}
-                            disabled={isLoading}
-                            className="flex-1 uppercase font-mono"
-                            maxLength={7}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="logoFile">Hospital Logo (Optional)</Label>
-                        <div className="flex items-center gap-4">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full border-dashed border-2 py-8 text-muted-foreground"
-                            onClick={() => document.getElementById("logoFile")?.click()}
-                            disabled={isLoading}
-                          >
-                            <Upload className="mr-2 h-4 w-4" />
-                            {logoFile ? logoFile.name : "Upload Logo Image"}
-                          </Button>
-                          <input
-                            id="logoFile"
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) setLogoFile(file);
-                            }}
-                          />
-                        </div>
                       </div>
                     </div>
 

@@ -29,7 +29,10 @@ import {
   DollarSign,
   Camera,
   Image,
-  AlertTriangle
+  AlertTriangle,
+  FlaskConical,
+  ClipboardList,
+  Activity,
 } from "lucide-react";
 import { 
   getTemperatureStatus, 
@@ -38,6 +41,15 @@ import {
   calculateBMI 
 } from "@/utils/cdssUtils";
 import { PrescriptionCamera } from "@/components/PrescriptionCamera";
+import { ClinicalMediaPanel } from "@/components/ClinicalMediaPanel";
+import { formatDetailedAge } from "@/components/ClerkPatientModal";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/hooks/useOrganization";
 import { format, differenceInYears } from "date-fns";
@@ -68,7 +80,7 @@ const Consultation = () => {
   const { appointmentId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const { isOnline, queueMutation } = useOffline();
   const { currencySymbol, formatCurrency, settings } = useOrganization();
   const orgId = profile?.organization_id || null;
@@ -76,6 +88,9 @@ const Consultation = () => {
   const [diagnosis, setDiagnosis] = useState("");
   const [doctorNotes, setDoctorNotes] = useState("");
   const [consultationFee, setConsultationFee] = useState("");
+  const [labTestName, setLabTestName] = useState("");
+  const [labCategory, setLabCategory] = useState("Hematology");
+  const [labNotes, setLabNotes] = useState("");
 
   // Pre-fill default consultation fee from Hospital Settings
   useEffect(() => {
@@ -127,6 +142,69 @@ const Consultation = () => {
       }
     },
     enabled: !!appointmentId,
+  });
+
+  // Fetch nurse clinical clerking for this appointment
+  const { data: clerking } = useQuery({
+    queryKey: ["clinical-clerking", appointmentId],
+    queryFn: async () => {
+      if (!appointmentId) return null;
+      const { data, error } = await (supabase.from("clinical_clerkings") as any)
+        .select("*")
+        .eq("appointment_id", appointmentId)
+        .maybeSingle();
+      if (error) return null;
+      return data;
+    },
+    enabled: !!appointmentId && isOnline,
+  });
+
+  // Fetch lab requests for this appointment
+  const { data: visitLabRequests } = useQuery({
+    queryKey: ["visit-lab-requests", appointmentId],
+    queryFn: async () => {
+      if (!appointmentId) return [];
+      const { data, error } = await supabase
+        .from("lab_requests")
+        .select("*")
+        .eq("appointment_id", appointmentId)
+        .order("created_at", { ascending: false });
+      if (error) return [];
+      return data || [];
+    },
+    enabled: !!appointmentId && isOnline,
+  });
+
+  const orderLabMutation = useMutation({
+    mutationFn: async (override?: { testName: string; category: string }) => {
+      const testName = (override?.testName || labTestName).trim();
+      const category = override?.category || labCategory;
+      if (!testName || !orgId || !appointment?.patients?.id || !appointmentId) {
+        throw new Error("Enter a test name");
+      }
+      const { error } = await supabase.from("lab_requests").insert({
+        organization_id: orgId,
+        appointment_id: appointmentId,
+        patient_id: appointment.patients.id,
+        requesting_doctor_id: user?.id || null,
+        test_name: testName,
+        category,
+        notes: labNotes.trim() || null,
+        status: "pending",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["visit-lab-requests", appointmentId] });
+      queryClient.invalidateQueries({ queryKey: ["lab-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["lab-stats"] });
+      setLabTestName("");
+      setLabNotes("");
+      toast.success("Lab test sent to Lab Workspace");
+    },
+    onError: (err: any) => {
+      toast.error("Failed to order lab test: " + err.message);
+    },
   });
 
   // Fetch patient history (past appointments)
@@ -426,7 +504,7 @@ const Consultation = () => {
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Age</p>
-                  <p className="font-medium">{calculateAge(appointment.patients?.dob)} years</p>
+                  <p className="font-medium">{formatDetailedAge(appointment.patients?.dob)}</p>
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Gender</p>
@@ -535,6 +613,17 @@ const Consultation = () => {
                         </div>
                       </div>
                     </div>
+
+                    {/* Respiratory Rate (RR c/m) */}
+                    {(vitals as any).respiratory_rate && (
+                      <div className="flex items-center gap-2 p-3 rounded-lg border bg-muted/50 border-transparent">
+                        <Activity className="h-5 w-5 text-cyan-600" />
+                        <div className="flex-1">
+                          <p className="text-xs text-muted-foreground">Respiratory Rate</p>
+                          <p className="font-semibold">{(vitals as any).respiratory_rate} c/m</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -544,6 +633,150 @@ const Consultation = () => {
               )}
             </CardContent>
           </Card>
+
+          {/* Nurse Clinical Clerking Summary (when available) */}
+          {clerking && (
+            <Card className="border-primary/30 bg-primary/[0.02]">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ClipboardList className="h-5 w-5 text-primary" />
+                  Nurse / Clinical Clerking Summary
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                {(clerking.occupation || clerking.religion) && (
+                  <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                    {clerking.occupation && <span>Occupation: <strong className="text-foreground">{clerking.occupation}</strong></span>}
+                    {clerking.religion && <span>Religion: <strong className="text-foreground">{clerking.religion}</strong></span>}
+                  </div>
+                )}
+
+                {Array.isArray(clerking.presenting_complaints) && clerking.presenting_complaints.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground mb-1">Presenting Complaints</p>
+                    <ul className="space-y-1">
+                      {clerking.presenting_complaints.map((c: any, idx: number) => (
+                        <li key={idx} className="text-sm">
+                          {idx + 1}. {c.complaint} {c.duration && <span className="text-muted-foreground">({c.duration})</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {clerking.history_of_presenting_complaints && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">HPC</p>
+                    <p className="text-sm whitespace-pre-line">{clerking.history_of_presenting_complaints}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {clerking.past_medical_surgical_history && (
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="font-semibold block text-muted-foreground">PMH / PSH</span>
+                      {clerking.past_medical_surgical_history}
+                    </div>
+                  )}
+                  {clerking.past_obstetric_history && (
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="font-semibold block text-muted-foreground">Obstetric Hx</span>
+                      {clerking.past_obstetric_history}
+                    </div>
+                  )}
+                  {clerking.family_history && (
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="font-semibold block text-muted-foreground">Family Hx</span>
+                      {clerking.family_history}
+                    </div>
+                  )}
+                  {clerking.social_history && (
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="font-semibold block text-muted-foreground">Social Hx</span>
+                      {clerking.social_history}
+                    </div>
+                  )}
+                </div>
+
+                {clerking.review_of_systems && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">Review of Systems</p>
+                    <p className="text-xs">{clerking.review_of_systems}</p>
+                  </div>
+                )}
+
+                {clerking.physical_exam && Object.values(clerking.physical_exam).some(Boolean) && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground mb-1">Physical Examination</p>
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      {Object.entries(clerking.physical_exam).map(([k, v]) =>
+                        v ? (
+                          <div key={k} className="p-1.5 rounded bg-muted/40">
+                            <span className="uppercase font-semibold text-muted-foreground">{k}: </span>
+                            <span>{String(v)}</span>
+                          </div>
+                        ) : null
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {clerking.investigations_summary && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">Initial Investigations</p>
+                    <p className="text-xs">{clerking.investigations_summary}</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Supporting Photos & Videos */}
+          {appointment.patients?.id && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Camera className="h-5 w-5 text-primary" />
+                  Clinical Photos, Scans & Videos
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ClinicalMediaPanel
+                  patientId={appointment.patients.id}
+                  appointmentId={appointmentId}
+                  compact
+                />
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Visit Lab Requests & Results */}
+          {visitLabRequests && visitLabRequests.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FlaskConical className="h-5 w-5 text-primary" />
+                  Ordered Lab Tests ({visitLabRequests.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {visitLabRequests.map((req: any) => (
+                  <div key={req.id} className="p-2.5 rounded-lg border bg-muted/30 text-sm space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{req.test_name}</span>
+                      <Badge variant="outline" className="text-[10px] capitalize">{req.status}</Badge>
+                    </div>
+                    {req.findings && (
+                      <p className="text-xs text-foreground bg-card p-2 rounded border">
+                        <strong>Result:</strong> {req.findings}
+                        {req.reference_range ? ` (Ref: ${req.reference_range})` : ""}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Patient History */}
           <Card>
@@ -618,6 +851,69 @@ const Consultation = () => {
               />
             </CardContent>
           </Card>
+
+          {/* Order Lab Tests */}
+          {settings.modules.lab !== false && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FlaskConical className="h-5 w-5 text-primary" />
+                  Order Lab Test
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { name: "Malaria Parasite (MP)", cat: "Parasitology" },
+                    { name: "Full Blood Count (FBC)", cat: "Hematology" },
+                    { name: "Widal Test", cat: "Serology" },
+                    { name: "Urinalysis", cat: "Urinalysis" },
+                    { name: "Fasting Blood Sugar", cat: "Biochemistry" },
+                  ].map((quick) => (
+                    <Button
+                      key={quick.name}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={orderLabMutation.isPending || !isOnline}
+                      onClick={() => orderLabMutation.mutate({ testName: quick.name, category: quick.cat })}
+                    >
+                      <Plus className="h-3 w-3 mr-1" />
+                      {quick.name}
+                    </Button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-2">
+                  <Input
+                    value={labTestName}
+                    onChange={(e) => setLabTestName(e.target.value)}
+                    placeholder="Custom lab test name..."
+                    className="h-9 text-sm"
+                  />
+                  <Select value={labCategory} onValueChange={setLabCategory}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {["Hematology", "Serology", "Biochemistry", "Microbiology", "Urinalysis", "Parasitology", "Immunology", "General"].map((c) => (
+                        <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9"
+                    disabled={!labTestName.trim() || orderLabMutation.isPending || !isOnline}
+                    onClick={() => orderLabMutation.mutate(undefined)}
+                  >
+                    Order
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Prescriptions */}
           <Card>

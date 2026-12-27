@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 
 export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
-    const { signOut } = useAuth();
+    const { signOut, mockRole } = useAuth();
     const navigate = useNavigate();
 
     const handleSignOut = async () => {
@@ -29,13 +29,17 @@ export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
 
                     <div className="flex items-center gap-4">
                         <RoleSwitcher />
-                        <div className="h-4 w-px bg-border flex-none hidden md:block" />
-                        <Button variant="ghost" className="text-muted-foreground hover:text-foreground" asChild>
-                            <Link to="/dashboard">
-                                <Hospital className="mr-2 h-4 w-4" />
-                                My Dashboard
-                            </Link>
-                        </Button>
+                        {mockRole && (
+                            <>
+                                <div className="h-4 w-px bg-border flex-none hidden md:block" />
+                                <Button variant="ghost" className="text-muted-foreground hover:text-foreground" asChild>
+                                    <Link to="/dashboard">
+                                        <Hospital className="mr-2 h-4 w-4" />
+                                        Open Impersonated View
+                                    </Link>
+                                </Button>
+                            </>
+                        )}
                         <div className="h-4 w-px bg-border flex-none" />
                         <Button
                             variant="ghost"
