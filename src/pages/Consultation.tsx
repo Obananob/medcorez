@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useOffline } from "@/contexts/OfflineContext";
+import { cacheGetRecord, cacheGetTable } from "@/lib/offlineDb";
+import { generateOfflineId, isLikelyNetworkError } from "@/lib/offlineSync";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -66,11 +69,20 @@ const Consultation = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
-  const { currencySymbol, formatCurrency } = useOrganization();
+  const { isOnline, queueMutation } = useOffline();
+  const { currencySymbol, formatCurrency, settings } = useOrganization();
+  const orgId = profile?.organization_id || null;
   
   const [diagnosis, setDiagnosis] = useState("");
   const [doctorNotes, setDoctorNotes] = useState("");
   const [consultationFee, setConsultationFee] = useState("");
+
+  // Pre-fill default consultation fee from Hospital Settings
+  useEffect(() => {
+    if (!consultationFee && settings.default_consultation_fee > 0) {
+      setConsultationFee(String(settings.default_consultation_fee));
+    }
+  }, [settings.default_consultation_fee, consultationFee]);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [prescriptionImageUrl, setPrescriptionImageUrl] = useState<string | null>(null);
   const [medicineOpen, setMedicineOpen] = useState(false);
@@ -83,21 +95,36 @@ const Consultation = () => {
     price: 0,
   });
 
-  // Fetch appointment with patient and vitals
+  // Fetch appointment with patient and vitals (falls back to IndexedDB offline)
   const { data: appointment, isLoading } = useQuery({
     queryKey: ["consultation", appointmentId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`
-          *,
-          patients (id, first_name, last_name, dob, gender, phone, allergies),
-          vitals (*)
-        `)
-        .eq("id", appointmentId)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
+      if (!isOnline && orgId && appointmentId) {
+        return cacheGetRecord<any>(orgId, "appointments", appointmentId);
+      }
+      try {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select(`
+            *,
+            patients (id, first_name, last_name, dob, gender, phone, allergies),
+            vitals (*)
+          `)
+          .eq("id", appointmentId)
+          .maybeSingle();
+        if (error) {
+          if (orgId && appointmentId && isLikelyNetworkError(error)) {
+            return cacheGetRecord<any>(orgId, "appointments", appointmentId);
+          }
+          throw error;
+        }
+        return data;
+      } catch (err) {
+        if (orgId && appointmentId && isLikelyNetworkError(err)) {
+          return cacheGetRecord<any>(orgId, "appointments", appointmentId);
+        }
+        throw err;
+      }
     },
     enabled: !!appointmentId,
   });
@@ -120,17 +147,35 @@ const Consultation = () => {
     enabled: !!appointment?.patients?.id,
   });
 
-  // Fetch inventory for medicine autocomplete
+  // Fetch inventory for medicine autocomplete (falls back to IndexedDB offline)
   const { data: inventoryItems } = useQuery({
-    queryKey: ["inventory-medicines"],
+    queryKey: ["inventory-medicines", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory")
-        .select("id, item_name, stock_quantity, price_per_unit")
-        .gt("stock_quantity", 0)
-        .order("item_name");
-      if (error) throw error;
-      return data || [];
+      if (!isOnline && orgId) {
+        const cached = await cacheGetTable<any>(orgId, "inventory");
+        return cached.filter((i) => (i.stock_quantity || 0) > 0);
+      }
+      try {
+        const { data, error } = await supabase
+          .from("inventory")
+          .select("id, item_name, stock_quantity, price_per_unit")
+          .gt("stock_quantity", 0)
+          .order("item_name");
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            const cached = await cacheGetTable<any>(orgId, "inventory");
+            return cached.filter((i) => (i.stock_quantity || 0) > 0);
+          }
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          const cached = await cacheGetTable<any>(orgId, "inventory");
+          return cached.filter((i) => (i.stock_quantity || 0) > 0);
+        }
+        throw err;
+      }
     },
   });
 
@@ -143,76 +188,126 @@ const Consultation = () => {
   const consultationFeeNum = parseFloat(consultationFee) || 0;
   const totalAmount = consultationFeeNum + medicineTotal;
 
-  // Complete consultation mutation
+  // Complete consultation mutation (supports offline queueing)
   const completeMutation = useMutation({
     mutationFn: async () => {
       if (!appointmentId || !profile?.organization_id) {
         throw new Error("Missing data");
       }
 
-      // Update appointment with diagnosis, notes, and consultation fee
-      const { error: aptError } = await supabase
-        .from("appointments")
-        .update({
-          status: "completed",
-          diagnosis,
-          doctor_notes: doctorNotes,
-          consultation_fee: consultationFeeNum,
-        })
-        .eq("id", appointmentId);
+      const patientLabel = `${appointment?.patients?.first_name || ""} ${appointment?.patients?.last_name || ""}`.trim() || "Patient";
+      const prescriptionData = prescriptions.map((p, index) => ({
+        appointment_id: appointmentId,
+        organization_id: profile.organization_id!,
+        medicine_name: p.medicine_name,
+        dosage: p.dosage,
+        frequency: p.frequency,
+        duration: p.duration,
+        prescription_image_url: index === 0 ? prescriptionImageUrl : null,
+      }));
 
-      if (aptError) throw aptError;
-
-      // Insert prescriptions
-      if (prescriptions.length > 0 || prescriptionImageUrl) {
-        const prescriptionData = prescriptions.map((p, index) => ({
+      if (prescriptionData.length === 0 && prescriptionImageUrl) {
+        prescriptionData.push({
           appointment_id: appointmentId,
-          organization_id: profile.organization_id,
-          medicine_name: p.medicine_name,
-          dosage: p.dosage,
-          frequency: p.frequency,
-          duration: p.duration,
-          prescription_image_url: index === 0 ? prescriptionImageUrl : null,
-        }));
+          organization_id: profile.organization_id!,
+          medicine_name: "See attached image",
+          dosage: "",
+          frequency: "",
+          duration: "",
+          prescription_image_url: prescriptionImageUrl,
+        });
+      }
 
-        // If only image, no typed prescriptions
-        if (prescriptionData.length === 0 && prescriptionImageUrl) {
-          prescriptionData.push({
-            appointment_id: appointmentId,
-            organization_id: profile.organization_id,
-            medicine_name: "See attached image",
-            dosage: "",
-            frequency: "",
-            duration: "",
-            prescription_image_url: prescriptionImageUrl,
+      const queueOffline = async () => {
+        await queueMutation({
+          table: "appointments",
+          operation: "update",
+          record_id: appointmentId,
+          payload: {
+            status: "completed",
+            diagnosis,
+            doctor_notes: doctorNotes,
+            consultation_fee: consultationFeeNum,
+          },
+          label: `Consultation notes: ${patientLabel}`,
+        });
+
+        for (const rx of prescriptionData) {
+          await queueMutation({
+            table: "prescriptions",
+            operation: "insert",
+            record_id: generateOfflineId(),
+            payload: rx,
+            label: `Prescription: ${rx.medicine_name} (${patientLabel})`,
           });
         }
 
-        const { error: prescError } = await (supabase.from("prescriptions") as any)
-          .insert(prescriptionData);
-
-        if (prescError) throw prescError;
-      }
-
-      // Create invoice
-      const { error: invoiceError } = await supabase
-        .from("invoices")
-        .insert({
-          organization_id: profile.organization_id,
-          appointment_id: appointmentId,
-          total_amount: totalAmount,
-          status: "unpaid",
+        await queueMutation({
+          table: "invoices",
+          operation: "insert",
+          record_id: generateOfflineId(),
+          payload: {
+            organization_id: profile.organization_id!,
+            appointment_id: appointmentId,
+            total_amount: totalAmount,
+            status: "unpaid",
+          },
+          label: `Draft invoice (${formatCurrency(totalAmount)}): ${patientLabel}`,
         });
 
-      if (invoiceError) throw invoiceError;
+        return { offline: true };
+      };
 
-      return true;
+      if (!isOnline) {
+        return queueOffline();
+      }
+
+      try {
+        const { error: aptError } = await supabase
+          .from("appointments")
+          .update({
+            status: "completed",
+            diagnosis,
+            doctor_notes: doctorNotes,
+            consultation_fee: consultationFeeNum,
+          })
+          .eq("id", appointmentId);
+
+        if (aptError) throw aptError;
+
+        if (prescriptionData.length > 0) {
+          const { error: prescError } = await (supabase.from("prescriptions") as any)
+            .insert(prescriptionData);
+          if (prescError) throw prescError;
+        }
+
+        const { error: invoiceError } = await supabase
+          .from("invoices")
+          .insert({
+            organization_id: profile.organization_id,
+            appointment_id: appointmentId,
+            total_amount: totalAmount,
+            status: "unpaid",
+          });
+
+        if (invoiceError) throw invoiceError;
+        return { offline: false };
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          return queueOffline();
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["doctor-appointments"] });
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      toast.success("Consultation completed. Invoice created.");
+      if (res?.offline) {
+        toast.info("Consultation saved offline — notes, Rx, and draft invoice will sync when online.");
+      } else {
+        toast.success("Consultation completed. Invoice created.");
+      }
       navigate("/dashboard");
     },
     onError: (error) => {

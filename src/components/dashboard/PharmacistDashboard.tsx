@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useOrganization } from "@/hooks/useOrganization";
 import { format, startOfDay, endOfDay, addDays } from "date-fns";
 import { toast } from "sonner";
 import { EmptyState } from "./EmptyState";
@@ -23,6 +24,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 export function PharmacistDashboard() {
   const today = new Date();
   const queryClient = useQueryClient();
+  const { settings } = useOrganization();
+  const lowStockThreshold = settings.low_stock_threshold ?? 10;
+  const expiryWarningDays = settings.expiry_warning_days ?? 30;
   const [selectedPrescription, setSelectedPrescription] = useState<any>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -53,19 +57,31 @@ export function PharmacistDashboard() {
   });
 
   const { data: lowStockItems, isLoading: loadingInventory } = useQuery({
-    queryKey: ["pharmacist-low-stock"],
+    queryKey: ["pharmacist-low-stock", lowStockThreshold],
     queryFn: async () => {
-      const { data, error } = await supabase.from("inventory").select("*").or("stock_quantity.lt.10,stock_quantity.is.null").order("stock_quantity", { ascending: true }).limit(5);
+      const { data, error } = await supabase
+        .from("inventory")
+        .select("*")
+        .or(`stock_quantity.lt.${lowStockThreshold},stock_quantity.is.null`)
+        .order("stock_quantity", { ascending: true })
+        .limit(5);
       if (error) throw error;
       return data || [];
     },
   });
 
   const { data: expiringItems, isLoading: loadingExpiring } = useQuery({
-    queryKey: ["pharmacist-expiring-items"],
+    queryKey: ["pharmacist-expiring-items", expiryWarningDays],
     queryFn: async () => {
-      const thirtyDaysFromNow = addDays(today, 30);
-      const { data, error } = await supabase.from("inventory").select("*").not("expiry_date", "is", null).lte("expiry_date", thirtyDaysFromNow.toISOString().split("T")[0]).gte("expiry_date", today.toISOString().split("T")[0]).order("expiry_date", { ascending: true }).limit(5);
+      const warningDate = addDays(today, expiryWarningDays);
+      const { data, error } = await supabase
+        .from("inventory")
+        .select("*")
+        .not("expiry_date", "is", null)
+        .lte("expiry_date", warningDate.toISOString().split("T")[0])
+        .gte("expiry_date", today.toISOString().split("T")[0])
+        .order("expiry_date", { ascending: true })
+        .limit(5);
       if (error) throw error;
       return data || [];
     },

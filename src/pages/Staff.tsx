@@ -109,7 +109,7 @@ const generatePassword = (): string => {
 const Staff = () => {
   const queryClient = useQueryClient();
   const { profile } = useAuth();
-  const { organization } = useOrganization();
+  const { organization, logoUrl, brandColor } = useOrganization();
   const isAdmin = profile?.role === "admin";
   
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -506,6 +506,9 @@ const Staff = () => {
                 if (createdCredentials) {
                   generateLoginSlip({
                     hospitalName: organization?.name || "Hospital",
+                    hospitalLogoUrl: logoUrl,
+                    primaryColor: brandColor,
+                    portalUrl: organization?.slug ? `${window.location.origin}/h/${organization.slug}/login` : undefined,
                     staffName: createdCredentials.name,
                     role: formData.role ? ROLES.find(r => r.value === formData.role)?.label || formData.role : "Staff",
                     email: createdCredentials.email,
@@ -763,6 +766,9 @@ const Staff = () => {
                     if (resetPasswordStaff) {
                       generateLoginSlip({
                         hospitalName: organization?.name || "Hospital",
+                        hospitalLogoUrl: logoUrl,
+                        primaryColor: brandColor,
+                        portalUrl: organization?.slug ? `${window.location.origin}/h/${organization.slug}/login` : undefined,
                         staffName: `${resetPasswordStaff.first_name} ${resetPasswordStaff.last_name}`,
                         role: ROLES.find(r => r.value === resetPasswordStaff.role)?.label || resetPasswordStaff.role,
                         email: resetPasswordStaff.email || "",

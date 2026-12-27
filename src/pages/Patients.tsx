@@ -2,8 +2,11 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePlan } from "@/hooks/usePlan";
+import { useOffline } from "@/contexts/OfflineContext";
+import { cacheGetTable, cacheUpsertRecord } from "@/lib/offlineDb";
+import { generateOfflineId, generateTempMRN, isLikelyNetworkError } from "@/lib/offlineSync";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -43,8 +46,6 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { differenceInYears } from "date-fns";
 import { PatientForm, PatientFormData } from "@/components/PatientForm";
-import { UpgradeModal } from "@/components/plan/UpgradeModal";
-import { PlanBanner } from "@/components/plan/PlanBanner";
 
 interface Patient {
   id: string;
@@ -59,6 +60,7 @@ interface Patient {
   avatar_url: string | null;
   organization_id: string;
   created_at: string;
+  _offlinePending?: boolean;
 }
 
 const Patients = () => {
@@ -67,7 +69,6 @@ const Patients = () => {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [deletePatient, setDeletePatient] = useState<Patient | null>(null);
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   
   const [formData, setFormData] = useState<PatientFormData>({
     first_name: "",
@@ -83,72 +84,93 @@ const Patients = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const { 
-    isAdmin, 
-    canAddPatient, 
-    isPatientLimitReached, 
-    remainingPatients,
-    isFreemium,
-    patientLimit 
-  } = usePlan();
+  const { isOnline, queueMutation } = useOffline();
+  const isAdmin = profile?.role === "admin";
+  const orgId = profile?.organization_id || null;
 
   const handleAddPatientClick = () => {
-    if (!canAddPatient()) {
-      if (isAdmin) {
-        setShowUpgradeModal(true);
-      } else {
-        toast.error("Patient limit reached. Contact Admin to upgrade.");
-      }
-      return;
-    }
     resetForm();
     setIsAddDialogOpen(true);
   };
 
-  // Fetch patients
-  const { data: patients, isLoading } = useQuery({
-    queryKey: ["patients", search],
-    queryFn: async () => {
-      let query = supabase
-        .from("patients")
-        .select("*")
-        .order("created_at", { ascending: false });
+  const filterLocalPatients = (list: Patient[], term: string) => {
+    const q = term.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((p) =>
+      `${p.first_name} ${p.last_name}`.toLowerCase().includes(q) ||
+      (p.phone || "").toLowerCase().includes(q) ||
+      (p.medical_record_number || "").toLowerCase().includes(q)
+    );
+  };
 
-      if (search) {
-        // Sanitize search input: remove special PostgREST characters
-        const sanitized = search.replace(/[%_\\().,]/g, '').trim();
-        if (sanitized) {
-          query = query.or(
-            `first_name.ilike.%${sanitized}%,last_name.ilike.%${sanitized}%,phone.ilike.%${sanitized}%,medical_record_number.ilike.%${sanitized}%`
-          );
-        }
+  // Fetch patients (falls back to IndexedDB cache when offline)
+  const { data: patients, isLoading } = useQuery({
+    queryKey: ["patients", orgId, search],
+    queryFn: async () => {
+      if (!isOnline && orgId) {
+        const cached = await cacheGetTable<Patient>(orgId, "patients");
+        cached.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+        return filterLocalPatients(cached, search);
       }
 
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as Patient[];
+      try {
+        let query = supabase
+          .from("patients")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (orgId) {
+          query = query.eq("organization_id", orgId);
+        }
+
+        if (search) {
+          const sanitized = search.replace(/[%_\\().,]/g, "").trim();
+          if (sanitized) {
+            query = query.or(
+              `first_name.ilike.%${sanitized}%,last_name.ilike.%${sanitized}%,phone.ilike.%${sanitized}%,medical_record_number.ilike.%${sanitized}%`
+            );
+          }
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            const cached = await cacheGetTable<Patient>(orgId, "patients");
+            return filterLocalPatients(cached, search);
+          }
+          throw error;
+        }
+        return data as Patient[];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          const cached = await cacheGetTable<Patient>(orgId, "patients");
+          return filterLocalPatients(cached, search);
+        }
+        throw err;
+      }
     },
   });
 
   // Generate sequential MRN using RPC
   const generateMRN = async (): Promise<string> => {
-    if (!profile?.organization_id) {
+    if (!orgId) {
       throw new Error("Organization ID not found");
     }
     
     const { data, error } = await (supabase.rpc as any)("generate_mrn", {
-      org_id: profile.organization_id,
+      org_id: orgId,
     });
     
     if (error) throw error;
     return data as string;
   };
 
-  // Add patient mutation
+  // Add patient mutation (supports offline queueing with temporary MRN)
   const addPatientMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const mrn = await generateMRN();
-      const { error } = await supabase.from("patients").insert({
+      if (!orgId) throw new Error("Organization ID not found");
+
+      const basePayload = {
         first_name: data.first_name,
         last_name: data.last_name,
         dob: data.dob || null,
@@ -157,16 +179,54 @@ const Patients = () => {
         emergency_contact: data.emergency_contact || null,
         allergies: data.allergies || null,
         avatar_url: data.avatar_url || null,
-        medical_record_number: mrn,
-        organization_id: profile?.organization_id,
-      });
-      if (error) throw error;
+        organization_id: orgId,
+      };
+
+      const queueOffline = async () => {
+        const tempId = generateOfflineId();
+        const tempMrn = generateTempMRN();
+        const createdAt = new Date().toISOString();
+        await queueMutation({
+          table: "patients",
+          operation: "insert",
+          record_id: tempId,
+          payload: { ...basePayload, medical_record_number: tempMrn },
+          optimisticRow: { ...basePayload, id: tempId, medical_record_number: tempMrn, created_at: createdAt },
+          label: `New patient: ${data.first_name} ${data.last_name}`,
+          meta: { needsMrn: true },
+        });
+        return { offline: true, tempMrn };
+      };
+
+      if (!isOnline) {
+        return queueOffline();
+      }
+
+      try {
+        const mrn = await generateMRN();
+        const { data: inserted, error } = await supabase
+          .from("patients")
+          .insert({ ...basePayload, medical_record_number: mrn })
+          .select()
+          .single();
+        if (error) throw error;
+        if (inserted) await cacheUpsertRecord(orgId, "patients", inserted);
+        return { offline: false, mrn };
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          return queueOffline();
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["patients"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-patients-count"] });
-      queryClient.invalidateQueries({ queryKey: ["patient-count"] });
-      toast.success("Patient added successfully");
+      if (res?.offline) {
+        toast.info(`Patient saved offline (${res.tempMrn}). Official MRN will be assigned on sync.`);
+      } else {
+        toast.success("Patient added successfully");
+      }
       setIsAddDialogOpen(false);
       resetForm();
     },
@@ -175,27 +235,60 @@ const Patients = () => {
     },
   });
 
-  // Update patient mutation
+  // Update patient mutation (supports offline queueing)
   const updatePatientMutation = useMutation({
     mutationFn: async ({ id, ...data }: { id: string } & typeof formData) => {
-      const { error } = await supabase
-        .from("patients")
-        .update({
-          first_name: data.first_name,
-          last_name: data.last_name,
-          dob: data.dob || null,
-          gender: data.gender || null,
-          phone: data.phone || null,
-          emergency_contact: data.emergency_contact || null,
-          allergies: data.allergies || null,
-          avatar_url: data.avatar_url || null,
-        })
-        .eq("id", id);
-      if (error) throw error;
+      const updatePayload = {
+        first_name: data.first_name,
+        last_name: data.last_name,
+        dob: data.dob || null,
+        gender: data.gender || null,
+        phone: data.phone || null,
+        emergency_contact: data.emergency_contact || null,
+        allergies: data.allergies || null,
+        avatar_url: data.avatar_url || null,
+      };
+
+      if (!isOnline) {
+        await queueMutation({
+          table: "patients",
+          operation: "update",
+          record_id: id,
+          payload: updatePayload,
+          label: `Update patient: ${data.first_name} ${data.last_name}`,
+        });
+        return { offline: true };
+      }
+
+      try {
+        const { data: updated, error } = await supabase
+          .from("patients")
+          .update(updatePayload)
+          .eq("id", id)
+          .select()
+          .single();
+        if (error) throw error;
+        if (orgId && updated) await cacheUpsertRecord(orgId, "patients", updated);
+        return { offline: false };
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await queueMutation({
+            table: "patients",
+            operation: "update",
+            record_id: id,
+            payload: updatePayload,
+            label: `Update patient: ${data.first_name} ${data.last_name}`,
+          });
+          return { offline: true };
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["patients"] });
-      toast.success("Patient updated successfully");
+      toast.success(
+        res?.offline ? "Changes saved offline — will sync when connected." : "Patient updated successfully"
+      );
       setIsEditDialogOpen(false);
       setEditingPatient(null);
       resetForm();
@@ -285,32 +378,15 @@ const Patients = () => {
 
   return (
     <div className="space-y-6">
-      {/* Plan Banners */}
-      {isFreemium && isPatientLimitReached && (
-        <PlanBanner
-          type="patient_limit_reached"
-          isAdmin={isAdmin}
-          onUpgradeClick={() => setShowUpgradeModal(true)}
-        />
-      )}
-      {isFreemium && !isPatientLimitReached && remainingPatients <= 10 && (
-        <PlanBanner
-          type="patient_limit_warning"
-          remainingPatients={remainingPatients}
-          isAdmin={isAdmin}
-          onUpgradeClick={() => setShowUpgradeModal(true)}
-        />
-      )}
-
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Patients</h1>
           <p className="text-muted-foreground mt-1">
             Manage your patient records
-            {isFreemium && (
-              <span className="ml-2 text-xs">
-                ({remainingPatients} of {patientLimit} slots remaining)
-              </span>
+            {!isOnline && (
+              <Badge variant="outline" className="ml-2 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                Offline Cache
+              </Badge>
             )}
           </p>
         </div>
@@ -320,13 +396,6 @@ const Patients = () => {
           Add Patient
         </Button>
       </div>
-
-      {/* Upgrade Modal */}
-      <UpgradeModal
-        open={showUpgradeModal}
-        onOpenChange={setShowUpgradeModal}
-        reason="patient_limit"
-      />
 
       {/* Add Patient Dialog */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
@@ -407,7 +476,12 @@ const Patients = () => {
                       </div>
                     </TableCell>
                     <TableCell className="font-mono text-sm">
-                      {patient.medical_record_number || "-"}
+                      <span>{patient.medical_record_number || "-"}</span>
+                      {patient._offlinePending && (
+                        <Badge variant="outline" className="ml-2 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300">
+                          Pending Sync
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>{calculateAge(patient.dob)}</TableCell>
                     <TableCell>{patient.phone || "-"}</TableCell>

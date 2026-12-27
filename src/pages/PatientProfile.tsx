@@ -31,7 +31,7 @@ import { ANCJourneyTab } from "@/components/anc/ANCJourneyTab";
 
 const PatientProfile = () => {
   const { id } = useParams<{ id: string }>();
-  const { organization } = useOrganization();
+  const { organization, settings, brandColor, contactPhone, logoUrl } = useOrganization();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -146,8 +146,8 @@ const PatientProfile = () => {
 
   const age = calculateAge(patient.dob);
 
-  // Check if patient is female for ANC tab display
-  const isFemalePatient = patient.gender?.toLowerCase() === "female";
+  // Check if patient is female AND ANC module is enabled in Hospital Settings
+  const isFemalePatient = patient.gender?.toLowerCase() === "female" && settings.modules.anc !== false;
 
   return (
     <div className="space-y-6">
@@ -159,7 +159,19 @@ const PatientProfile = () => {
         </Button>
         <Button 
           variant="outline" 
-          onClick={() => generatePatientPDF(patient, medicalHistory || [], organization?.name)}
+          onClick={() =>
+            generatePatientPDF(patient, medicalHistory || [], {
+              name: organization?.name,
+              address: organization?.address,
+              phone: contactPhone,
+              email: organization?.support_email,
+              logoUrl,
+              primaryColor: brandColor,
+              licenseNumber: settings.license_number,
+              footerNote: settings.report_footer,
+              showPoweredBy: settings.show_powered_by,
+            })
+          }
         >
           <Printer className="h-4 w-4 mr-2" />
           Export PDF

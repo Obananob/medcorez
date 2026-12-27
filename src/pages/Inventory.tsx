@@ -2,7 +2,10 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useOrganization } from "@/hooks/useOrganization";
+import { cacheGetTable } from "@/lib/offlineDb";
+import { isLikelyNetworkError } from "@/lib/offlineSync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +33,9 @@ import { format } from "date-fns";
 
 const Inventory = () => {
   const { profile } = useAuth();
-  const { formatCurrency, currencySymbol } = useOrganization();
+  const { isOnline } = useOffline();
+  const { formatCurrency, currencySymbol, settings } = useOrganization();
+  const orgId = profile?.organization_id || null;
   const queryClient = useQueryClient();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -41,16 +46,32 @@ const Inventory = () => {
     expiry_date: "",
   });
 
-  // Fetch inventory
+  // Fetch inventory (falls back to IndexedDB offline)
   const { data: inventory, isLoading } = useQuery({
-    queryKey: ["inventory"],
+    queryKey: ["inventory", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory")
-        .select("*")
-        .order("item_name");
-      if (error) throw error;
-      return data || [];
+      if (!isOnline && orgId) {
+        const cached = await cacheGetTable<any>(orgId, "inventory");
+        return cached.sort((a, b) => (a.item_name || "").localeCompare(b.item_name || ""));
+      }
+      try {
+        const { data, error } = await supabase
+          .from("inventory")
+          .select("*")
+          .order("item_name");
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            return cacheGetTable<any>(orgId, "inventory");
+          }
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          return cacheGetTable<any>(orgId, "inventory");
+        }
+        throw err;
+      }
     },
   });
 
@@ -155,9 +176,10 @@ const Inventory = () => {
     }
   };
 
-  // Stats
+  // Stats (respects low_stock_threshold configured in Hospital Settings)
+  const lowStockThreshold = settings.low_stock_threshold ?? 10;
   const totalItems = inventory?.length || 0;
-  const lowStockItems = inventory?.filter((i) => (i.stock_quantity || 0) < 10).length || 0;
+  const lowStockItems = inventory?.filter((i) => (i.stock_quantity || 0) < lowStockThreshold).length || 0;
   const totalValue = inventory?.reduce((sum, i) => sum + ((i.price_per_unit || 0) * (i.stock_quantity || 0)), 0) || 0;
 
   if (isLoading) {
@@ -314,7 +336,7 @@ const Inventory = () => {
                   <TableRow key={item.id}>
                     <TableCell className="font-medium">{item.item_name}</TableCell>
                     <TableCell className="text-center">
-                      {(item.stock_quantity || 0) < 10 ? (
+                      {(item.stock_quantity || 0) < lowStockThreshold ? (
                         <Badge variant="destructive">{item.stock_quantity}</Badge>
                       ) : (
                         <Badge variant="secondary">{item.stock_quantity}</Badge>

@@ -1,10 +1,18 @@
 import { format } from "date-fns";
+import { escapeHtml } from "@/utils/htmlEscape";
 
 interface ReceiptData {
   invoiceId: string;
   hospitalName: string;
   hospitalAddress?: string;
   hospitalPhone?: string;
+  hospitalLogoUrl?: string | null;
+  primaryColor?: string;
+  licenseNumber?: string;
+  taxId?: string;
+  footerNote?: string;
+  showPoweredBy?: boolean;
+  pendingSync?: boolean;
   patientName: string;
   patientMRN?: string;
   date: Date;
@@ -14,14 +22,25 @@ interface ReceiptData {
 }
 
 export const generateReceipt = (data: ReceiptData) => {
-  const formattedAmount = `${data.currencySymbol}${data.amount.toLocaleString()}`;
+  const formattedAmount = `${data.currencySymbol}${data.amount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
   const formattedDate = format(data.date, "MMMM d, yyyy • h:mm a");
+  const accentColor = data.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(data.primaryColor)
+    ? data.primaryColor
+    : "#2E75B6";
+
+  const safeAddress = data.hospitalAddress
+    ? escapeHtml(data.hospitalAddress).replace(/\n/g, "<br>")
+    : "";
 
   const htmlContent = `
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Receipt - ${data.invoiceId}</title>
+      <meta charset="UTF-8" />
+      <title>Receipt - ${escapeHtml(data.invoiceId)}</title>
       <style>
         * {
           margin: 0;
@@ -31,20 +50,29 @@ export const generateReceipt = (data: ReceiptData) => {
         body {
           font-family: 'Courier New', monospace;
           padding: 20px;
-          max-width: 300px;
+          max-width: 320px;
           margin: 0 auto;
           background: #fff;
+          color: #111;
         }
         .header {
           text-align: center;
-          border-bottom: 2px dashed #333;
+          border-bottom: 2px dashed ${accentColor};
           padding-bottom: 15px;
           margin-bottom: 15px;
+        }
+        .logo {
+          max-width: 72px;
+          max-height: 72px;
+          object-fit: contain;
+          margin: 0 auto 10px;
+          display: block;
         }
         .hospital-name {
           font-size: 18px;
           font-weight: bold;
           text-transform: uppercase;
+          color: ${accentColor};
           margin-bottom: 5px;
         }
         .hospital-info {
@@ -54,17 +82,30 @@ export const generateReceipt = (data: ReceiptData) => {
         }
         .receipt-title {
           text-align: center;
-          font-size: 14px;
+          font-size: 13px;
           font-weight: bold;
           margin: 15px 0;
+          padding: 6px;
+          background: #f0f4f8;
+          border-left: 3px solid ${accentColor};
+          border-right: 3px solid ${accentColor};
+        }
+        .pending-sync {
+          text-align: center;
+          font-size: 10px;
+          font-weight: bold;
+          color: #92400e;
+          background: #fef3c7;
+          border: 1px dashed #d97706;
           padding: 5px;
-          background: #f0f0f0;
+          margin-bottom: 12px;
         }
         .row {
           display: flex;
           justify-content: space-between;
           margin-bottom: 8px;
           font-size: 12px;
+          gap: 8px;
         }
         .label {
           color: #555;
@@ -83,8 +124,8 @@ export const generateReceipt = (data: ReceiptData) => {
           font-size: 16px;
           font-weight: bold;
           padding: 10px 0;
-          border-top: 2px solid #333;
-          border-bottom: 2px solid #333;
+          border-top: 2px solid ${accentColor};
+          border-bottom: 2px solid ${accentColor};
           margin: 15px 0;
         }
         .status {
@@ -92,7 +133,7 @@ export const generateReceipt = (data: ReceiptData) => {
           padding: 8px;
           margin: 15px 0;
           font-weight: bold;
-          font-size: 14px;
+          font-size: 13px;
         }
         .status.paid {
           background: #d4edda;
@@ -107,81 +148,84 @@ export const generateReceipt = (data: ReceiptData) => {
         .footer {
           text-align: center;
           font-size: 10px;
-          color: #777;
+          color: #666;
           margin-top: 20px;
           padding-top: 15px;
           border-top: 1px dashed #999;
+          line-height: 1.5;
         }
         .thank-you {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: bold;
           margin-bottom: 5px;
+          color: #333;
         }
       </style>
     </head>
     <body>
       <div class="header">
-        <div class="hospital-name">${data.hospitalName}</div>
+        ${data.hospitalLogoUrl ? `<img class="logo" src="${escapeHtml(data.hospitalLogoUrl)}" alt="Hospital Logo" />` : ""}
+        <div class="hospital-name">${escapeHtml(data.hospitalName)}</div>
         <div class="hospital-info">
-          ${data.hospitalAddress ? data.hospitalAddress.replace(/\n/g, "<br>") : ""}
-          ${data.hospitalPhone ? `<br>Tel: ${data.hospitalPhone}` : ""}
+          ${safeAddress}
+          ${data.hospitalPhone ? `<br>Tel: ${escapeHtml(data.hospitalPhone)}` : ""}
+          ${data.licenseNumber ? `<br>Lic/Reg: ${escapeHtml(data.licenseNumber)}` : ""}
+          ${data.taxId ? `<br>TIN/Tax ID: ${escapeHtml(data.taxId)}` : ""}
         </div>
       </div>
 
       <div class="receipt-title">PAYMENT RECEIPT</div>
+      ${data.pendingSync ? `<div class="pending-sync">OFFLINE COPY — PENDING SERVER SYNC</div>` : ""}
 
       <div class="row">
         <span class="label">Receipt No:</span>
-        <span class="value">INV-${data.invoiceId.slice(0, 8).toUpperCase()}</span>
+        <span class="value">INV-${escapeHtml(data.invoiceId.slice(0, 8).toUpperCase())}</span>
       </div>
       <div class="row">
         <span class="label">Date:</span>
-        <span class="value">${formattedDate}</span>
+        <span class="value">${escapeHtml(formattedDate)}</span>
       </div>
       
       <div class="divider"></div>
       
       <div class="row">
         <span class="label">Patient:</span>
-        <span class="value">${data.patientName}</span>
+        <span class="value">${escapeHtml(data.patientName)}</span>
       </div>
       ${data.patientMRN ? `
       <div class="row">
         <span class="label">MRN:</span>
-        <span class="value">${data.patientMRN}</span>
+        <span class="value">${escapeHtml(data.patientMRN)}</span>
       </div>
       ` : ""}
 
       <div class="total-row">
         <span>TOTAL AMOUNT</span>
-        <span>${formattedAmount}</span>
+        <span>${escapeHtml(formattedAmount)}</span>
       </div>
 
-      <div class="status ${data.status}">
+      <div class="status ${data.status === "paid" ? "paid" : "unpaid"}">
         ${data.status === "paid" ? "✓ PAYMENT RECEIVED" : "⏳ PAYMENT PENDING"}
       </div>
 
       <div class="footer">
-        <div class="thank-you">Thank you for choosing us!</div>
+        <div class="thank-you">${escapeHtml(data.footerNote || "Thank you for choosing us!")}</div>
         <div>This is a computer-generated receipt.</div>
-        <div>Powered by MedCore</div>
+        ${data.showPoweredBy ? `<div>Powered by MedCore</div>` : ""}
       </div>
     </body>
     </html>
   `;
 
-  // Create a Blob with the HTML content
   const blob = new Blob([htmlContent], { type: "text/html" });
   const url = URL.createObjectURL(blob);
-  
-  // Create a download link
+
   const link = document.createElement("a");
   link.href = url;
   link.download = `Receipt-INV-${data.invoiceId.slice(0, 8).toUpperCase()}.html`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  
-  // Clean up the URL object
+
   URL.revokeObjectURL(url);
 };

@@ -16,6 +16,9 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOffline } from "@/contexts/OfflineContext";
+import { cacheGetTable } from "@/lib/offlineDb";
+import { generateOfflineId, generateTempMRN, isLikelyNetworkError } from "@/lib/offlineSync";
 import { format, startOfDay, endOfDay, differenceInMinutes } from "date-fns";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -28,6 +31,8 @@ export function ReceptionistDashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
+  const { isOnline, queueMutation } = useOffline();
+  const orgId = profile?.organization_id || null;
   const [registerOpen, setRegisterOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState<PatientFormData>({
@@ -36,25 +41,100 @@ export function ReceptionistDashboard() {
 
   const handleRegisterPatient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile?.organization_id) return;
+    if (!orgId) return;
     setIsSubmitting(true);
+
+    const payload = {
+      first_name: formData.first_name,
+      last_name: formData.last_name,
+      dob: formData.dob || null,
+      gender: formData.gender || null,
+      phone: formData.phone || null,
+      emergency_contact: formData.emergency_contact || null,
+      allergies: formData.allergies || null,
+      avatar_url: formData.avatar_url || null,
+      organization_id: orgId,
+    };
+
+    const saveOffline = async () => {
+      const tempId = generateOfflineId();
+      const tempMrn = generateTempMRN();
+      await queueMutation({
+        table: "patients",
+        operation: "insert",
+        record_id: tempId,
+        payload: { ...payload, medical_record_number: tempMrn },
+        optimisticRow: { ...payload, id: tempId, medical_record_number: tempMrn, created_at: new Date().toISOString() },
+        label: `Walk-in patient: ${formData.first_name} ${formData.last_name}`,
+        meta: { needsMrn: true },
+      });
+      toast.info(`Patient saved offline (${tempMrn}). Official MRN will be assigned on sync.`);
+    };
+
     try {
-      const { error } = await supabase.from("patients").insert({ ...formData, organization_id: profile.organization_id });
-      if (error) throw error;
-      toast.success("Patient registered successfully");
+      if (!isOnline) {
+        await saveOffline();
+      } else {
+        // Generate official MRN (fixes MRN bypass bug on Reception Desk!)
+        const { data: mrn, error: mrnError } = await (supabase.rpc as any)("generate_mrn", {
+          org_id: orgId,
+        });
+        if (mrnError) throw mrnError;
+
+        const { error } = await supabase
+          .from("patients")
+          .insert({ ...payload, medical_record_number: mrn });
+        if (error) throw error;
+        toast.success(`Patient registered (MRN: ${mrn})`);
+      }
       setRegisterOpen(false);
       setFormData({ first_name: "", last_name: "", dob: "", gender: "", phone: "", emergency_contact: "", allergies: "", avatar_url: "" });
       queryClient.invalidateQueries({ queryKey: ["receptionist-today-schedule"] });
-    } catch (error: any) { toast.error("Failed: " + error.message); }
-    finally { setIsSubmitting(false); }
+      queryClient.invalidateQueries({ queryKey: ["patients"] });
+    } catch (error: any) {
+      if (isLikelyNetworkError(error)) {
+        await saveOffline();
+        setRegisterOpen(false);
+        setFormData({ first_name: "", last_name: "", dob: "", gender: "", phone: "", emergency_contact: "", allergies: "", avatar_url: "" });
+      } else {
+        toast.error("Failed: " + error.message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const { data: todaySchedule, isLoading: loadingSchedule } = useQuery({
-    queryKey: ["receptionist-today-schedule"],
+    queryKey: ["receptionist-today-schedule", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("appointments").select(`id, appointment_date, reason_for_visit, status, created_at, patients (id, first_name, last_name, medical_record_number, phone)`).gte("appointment_date", startOfDay(today).toISOString()).lte("appointment_date", endOfDay(today).toISOString()).order("appointment_date", { ascending: true });
-      if (error) throw error;
-      return data || [];
+      const start = startOfDay(today).toISOString();
+      const end = endOfDay(today).toISOString();
+      const loadCached = async () => {
+        if (!orgId) return [];
+        const all = await cacheGetTable<any>(orgId, "appointments");
+        return all
+          .filter((a) => a.appointment_date >= start && a.appointment_date <= end)
+          .sort((a, b) => (a.appointment_date || "").localeCompare(b.appointment_date || ""));
+      };
+
+      if (!isOnline) return loadCached();
+
+      try {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select(`id, appointment_date, reason_for_visit, status, created_at, patients (id, first_name, last_name, medical_record_number, phone)`)
+          .gte("appointment_date", start)
+          .lte("appointment_date", end)
+          .order("appointment_date", { ascending: true });
+        if (error) {
+          if (isLikelyNetworkError(error)) return loadCached();
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (isLikelyNetworkError(err)) return loadCached();
+        throw err;
+      }
     },
   });
 

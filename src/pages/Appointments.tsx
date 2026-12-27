@@ -63,6 +63,9 @@ import {
 import { toast } from "sonner";
 import { Plus, CalendarIcon, Check, ChevronsUpDown, Clock, List, CalendarDays, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOffline } from "@/contexts/OfflineContext";
+import { cacheGetTable } from "@/lib/offlineDb";
+import { isLikelyNetworkError } from "@/lib/offlineSync";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, startOfDay } from "date-fns";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +90,8 @@ const emptyForm: AppointmentFormData = {
 const Appointments = () => {
   const queryClient = useQueryClient();
   const { profile } = useAuth();
+  const { isOnline } = useOffline();
+  const orgId = profile?.organization_id || null;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState<any>(null);
@@ -102,48 +107,97 @@ const Appointments = () => {
 
   const isAdmin = profile?.role === "admin";
 
-  // Fetch appointments
+  // Fetch appointments (falls back to IndexedDB offline)
   const { data: appointments, isLoading } = useQuery({
-    queryKey: ["appointments"],
+    queryKey: ["appointments", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`
-          *,
-          patients (first_name, last_name),
-          doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
-        `)
-        .order("appointment_date", { ascending: false });
-      if (error) throw error;
-      return data || [];
+      if (!isOnline && orgId) {
+        const cached = await cacheGetTable<any>(orgId, "appointments");
+        return cached.sort((a, b) => (b.appointment_date || "").localeCompare(a.appointment_date || ""));
+      }
+      try {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select(`
+            *,
+            patients (first_name, last_name),
+            doctor:profiles!appointments_doctor_id_fkey (first_name, last_name)
+          `)
+          .order("appointment_date", { ascending: false });
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            return cacheGetTable<any>(orgId, "appointments");
+          }
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          return cacheGetTable<any>(orgId, "appointments");
+        }
+        throw err;
+      }
     },
   });
 
-  // Fetch patients for dropdown
+  // Fetch patients for dropdown (falls back to IndexedDB offline)
   const { data: patients } = useQuery({
-    queryKey: ["patients-dropdown"],
+    queryKey: ["patients-dropdown", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("patients")
-        .select("id, first_name, last_name, medical_record_number")
-        .order("first_name");
-      if (error) throw error;
-      return data || [];
+      if (!isOnline && orgId) {
+        return cacheGetTable<any>(orgId, "patients");
+      }
+      try {
+        const { data, error } = await supabase
+          .from("patients")
+          .select("id, first_name, last_name, medical_record_number")
+          .order("first_name");
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            return cacheGetTable<any>(orgId, "patients");
+          }
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          return cacheGetTable<any>(orgId, "patients");
+        }
+        throw err;
+      }
     },
   });
 
-  // Fetch doctors for dropdown
+  // Fetch doctors for dropdown (falls back to IndexedDB offline)
   const { data: doctors } = useQuery({
-    queryKey: ["doctors-dropdown"],
+    queryKey: ["doctors-dropdown", orgId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("staff")
-        .select("id, first_name, last_name, user_id")
-        .eq("role", "doctor")
-        .not("user_id", "is", null)
-        .order("first_name");
-      if (error) throw error;
-      return data || [];
+      if (!isOnline && orgId) {
+        const cached = await cacheGetTable<any>(orgId, "staff");
+        return cached.filter((s) => s.role === "doctor" && s.user_id);
+      }
+      try {
+        const { data, error } = await supabase
+          .from("staff")
+          .select("id, first_name, last_name, user_id")
+          .eq("role", "doctor")
+          .not("user_id", "is", null)
+          .order("first_name");
+        if (error) {
+          if (orgId && isLikelyNetworkError(error)) {
+            const cached = await cacheGetTable<any>(orgId, "staff");
+            return cached.filter((s) => s.role === "doctor" && s.user_id);
+          }
+          throw error;
+        }
+        return data || [];
+      } catch (err) {
+        if (orgId && isLikelyNetworkError(err)) {
+          const cached = await cacheGetTable<any>(orgId, "staff");
+          return cached.filter((s) => s.role === "doctor" && s.user_id);
+        }
+        throw err;
+      }
     },
   });
 

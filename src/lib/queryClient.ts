@@ -5,52 +5,57 @@ import { logError } from "@/utils/errorLogger";
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 3,
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+      networkMode: "always",
+      retry: (failureCount, error) => {
+        if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+        const msg = String(error?.message || "").toLowerCase();
+        if (msg.includes("failed to fetch") || msg.includes("networkerror")) return failureCount < 1;
+        return failureCount < 2;
+      },
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 15000),
       staleTime: 1000 * 60, // 1 minute
       refetchOnWindowFocus: false,
       meta: {
         onError: (error: Error) => {
-          logError({
-            type: "api_error",
-            message: error.message,
-          });
+          if (typeof navigator !== "undefined" && navigator.onLine) {
+            logError({
+              type: "api_error",
+              message: error.message,
+            });
+          }
         },
       },
     },
     mutations: {
-      retry: 1,
+      networkMode: "always",
+      retry: 0,
       onError: (error: Error) => {
         toast.error("Action failed: " + error.message);
-        logError({
-          type: "api_error",
-          message: error.message,
-        });
+        if (typeof navigator !== "undefined" && navigator.onLine) {
+          logError({
+            type: "api_error",
+            message: error.message,
+          });
+        }
       },
     },
   },
 });
 
-// Network status monitoring
-let isOnline = navigator.onLine;
-let reconnectToastId: string | number | undefined;
+// Network status monitoring (primary visual indicator lives in AppHeader SyncStatusIndicator)
+let isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
 
 export function setupNetworkMonitoring(): void {
   window.addEventListener("online", () => {
     if (!isOnline) {
       isOnline = true;
-      if (reconnectToastId) {
-        toast.dismiss(reconnectToastId);
-      }
-      toast.success("Connection restored");
+      toast.success("Back online — syncing pending changes...");
       queryClient.invalidateQueries();
     }
   });
 
   window.addEventListener("offline", () => {
     isOnline = false;
-    reconnectToastId = toast.warning("You are offline. Checking connection...", {
-      duration: Infinity,
-    });
+    toast.warning("You are offline. Cached records remain available and changes will queue locally.");
   });
 }

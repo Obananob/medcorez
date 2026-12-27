@@ -19,20 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { z } from "zod";
 import { friendlyError } from "@/utils/friendlyError";
-
-const COUNTRIES = [
-  { code: "US", name: "United States", currency: "$" },
-  { code: "NG", name: "Nigeria", currency: "₦" },
-  { code: "GB", name: "United Kingdom", currency: "£" },
-  { code: "EU", name: "European Union", currency: "€" },
-  { code: "IN", name: "India", currency: "₹" },
-  { code: "JP", name: "Japan", currency: "¥" },
-  { code: "CA", name: "Canada", currency: "C$" },
-  { code: "AU", name: "Australia", currency: "A$" },
-  { code: "GH", name: "Ghana", currency: "₵" },
-  { code: "KE", name: "Kenya", currency: "KSh" },
-  { code: "ZA", name: "South Africa", currency: "R" },
-];
+import { COUNTRIES } from "@/constants/localization";
 
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),

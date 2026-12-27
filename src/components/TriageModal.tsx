@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Thermometer, Heart, Scale, Ruler, Activity, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOffline } from "@/contexts/OfflineContext";
+import { generateOfflineId, isLikelyNetworkError } from "@/lib/offlineSync";
 import { toast } from "@/hooks/use-toast";
 import { 
   getTemperatureStatus, 
@@ -35,6 +37,7 @@ interface TriageModalProps {
 
 export function TriageModal({ open, onOpenChange, appointment, onSuccess }: TriageModalProps) {
   const { profile } = useAuth();
+  const { isOnline, queueMutation } = useOffline();
   const [loading, setLoading] = useState(false);
   const [vitals, setVitals] = useState({
     temperature: "",
@@ -77,42 +80,75 @@ export function TriageModal({ open, onOpenChange, appointment, onSuccess }: Tria
   const handleSaveVitals = async () => {
     if (!appointment || !profile?.organization_id) return;
 
+    const vitalsPayload = {
+      appointment_id: appointment.id,
+      temperature: vitals.temperature ? parseFloat(vitals.temperature) : null,
+      blood_pressure_systolic: vitals.bp_systolic ? parseInt(vitals.bp_systolic) : null,
+      blood_pressure_diastolic: vitals.bp_diastolic ? parseInt(vitals.bp_diastolic) : null,
+      heart_rate: vitals.heart_rate ? parseInt(vitals.heart_rate) : null,
+      weight_kg: vitals.weight ? parseFloat(vitals.weight) : null,
+      height_cm: vitals.height ? parseFloat(vitals.height) : null,
+    };
+
+    const patientLabel = `${appointment.patients?.first_name || ""} ${appointment.patients?.last_name || ""}`.trim() || "Patient";
+
+    const saveOffline = async () => {
+      const vitalsId = generateOfflineId();
+      await queueMutation({
+        table: "vitals",
+        operation: "insert",
+        record_id: vitalsId,
+        payload: vitalsPayload,
+        label: `Triage vitals: ${patientLabel}`,
+      });
+      await queueMutation({
+        table: "appointments",
+        operation: "update",
+        record_id: appointment.id,
+        payload: { status: "waiting" },
+        label: `Check-in status: ${patientLabel} → waiting`,
+      });
+      toast({
+        title: "Vitals saved offline",
+        description: `${patientLabel} is queued to sync when connection returns.`,
+      });
+      onSuccess();
+      onOpenChange(false);
+    };
+
     setLoading(true);
     try {
-      // Save vitals
-      const { error: vitalsError } = await supabase.from("vitals").insert({
-        appointment_id: appointment.id,
-        temperature: vitals.temperature ? parseFloat(vitals.temperature) : null,
-        blood_pressure_systolic: vitals.bp_systolic ? parseInt(vitals.bp_systolic) : null,
-        blood_pressure_diastolic: vitals.bp_diastolic ? parseInt(vitals.bp_diastolic) : null,
-        heart_rate: vitals.heart_rate ? parseInt(vitals.heart_rate) : null,
-        weight_kg: vitals.weight ? parseFloat(vitals.weight) : null,
-        height_cm: vitals.height ? parseFloat(vitals.height) : null,
-      });
+      if (!isOnline) {
+        await saveOffline();
+        return;
+      }
 
+      const { error: vitalsError } = await supabase.from("vitals").insert(vitalsPayload);
       if (vitalsError) throw vitalsError;
 
-      // Update appointment status to 'waiting'
       const { error: updateError } = await supabase
         .from("appointments")
         .update({ status: "waiting" })
         .eq("id", appointment.id);
-
       if (updateError) throw updateError;
 
       toast({
         title: "Patient sent to Doctor",
-        description: `${appointment.patients?.first_name} ${appointment.patients?.last_name} is now waiting for the doctor.`,
+        description: `${patientLabel} is now waiting for the doctor.`,
       });
 
       onSuccess();
       onOpenChange(false);
     } catch (error: any) {
-      toast({
-        title: "Error saving vitals",
-        description: error.message,
-        variant: "destructive",
-      });
+      if (isLikelyNetworkError(error)) {
+        await saveOffline();
+      } else {
+        toast({
+          title: "Error saving vitals",
+          description: error.message,
+          variant: "destructive",
+        });
+      }
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,10 @@
+import { escapeHtml } from "@/utils/htmlEscape";
+
 interface LoginSlipData {
   hospitalName: string;
+  hospitalLogoUrl?: string | null;
+  primaryColor?: string;
+  portalUrl?: string;
   staffName: string;
   role: string;
   email: string;
@@ -7,11 +12,16 @@ interface LoginSlipData {
 }
 
 export function generateLoginSlip(data: LoginSlipData): void {
+  const accentColor = data.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(data.primaryColor)
+    ? data.primaryColor
+    : "#1a1a2e";
+
   const slipContent = `
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Staff Login Credentials</title>
+  <meta charset="UTF-8" />
+  <title>Staff Login Credentials — ${escapeHtml(data.hospitalName)}</title>
   <style>
     @media print {
       body { margin: 0; }
@@ -23,15 +33,23 @@ export function generateLoginSlip(data: LoginSlipData): void {
       max-width: 500px;
       margin: 0 auto;
       background: #fff;
+      color: #111;
     }
     .header {
       text-align: center;
-      border-bottom: 2px solid #1a1a2e;
+      border-bottom: 2px solid ${accentColor};
       padding-bottom: 20px;
       margin-bottom: 30px;
     }
+    .logo {
+      max-width: 72px;
+      max-height: 72px;
+      object-fit: contain;
+      margin: 0 auto 12px;
+      display: block;
+    }
     .header h1 {
-      color: #1a1a2e;
+      color: ${accentColor};
       margin: 0 0 8px 0;
       font-size: 24px;
     }
@@ -63,6 +81,7 @@ export function generateLoginSlip(data: LoginSlipData): void {
       font-size: 16px;
       color: #1a1a2e;
       font-weight: 500;
+      word-break: break-all;
     }
     .password-box {
       background: #fff3cd;
@@ -99,7 +118,7 @@ export function generateLoginSlip(data: LoginSlipData): void {
       display: block;
       width: 100%;
       padding: 12px;
-      background: #1a1a2e;
+      background: ${accentColor};
       color: white;
       border: none;
       border-radius: 6px;
@@ -107,13 +126,11 @@ export function generateLoginSlip(data: LoginSlipData): void {
       cursor: pointer;
       margin-top: 20px;
     }
-    .print-btn:hover {
-      background: #2d2d4a;
-    }
   </style>
 </head>
 <body>
   <div class="header">
+    ${data.hospitalLogoUrl ? `<img class="logo" src="${escapeHtml(data.hospitalLogoUrl)}" alt="Hospital Logo" />` : ""}
     <h1>${escapeHtml(data.hospitalName)}</h1>
     <p>Staff Login Credentials</p>
   </div>
@@ -127,6 +144,12 @@ export function generateLoginSlip(data: LoginSlipData): void {
       <div class="label">Role</div>
       <div class="value">${escapeHtml(data.role)}</div>
     </div>
+    ${data.portalUrl ? `
+    <div class="field">
+      <div class="label">Hospital Portal URL</div>
+      <div class="value" style="font-size: 13px;">${escapeHtml(data.portalUrl)}</div>
+    </div>
+    ` : ""}
     <div class="field">
       <div class="label">Login Email</div>
       <div class="value">${escapeHtml(data.email)}</div>
@@ -142,7 +165,7 @@ export function generateLoginSlip(data: LoginSlipData): void {
   </div>
   
   <div class="footer">
-    Generated on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}
+    Generated on ${escapeHtml(new Date().toLocaleDateString())} at ${escapeHtml(new Date().toLocaleTimeString())}
   </div>
   
   <button class="print-btn no-print" onclick="window.print()">
@@ -157,10 +180,4 @@ export function generateLoginSlip(data: LoginSlipData): void {
     printWindow.document.write(slipContent);
     printWindow.document.close();
   }
-}
-
-function escapeHtml(text: string): string {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
 }

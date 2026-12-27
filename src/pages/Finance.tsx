@@ -40,7 +40,7 @@ import { generateReceipt } from "@/utils/generateReceipt";
 
 const Finance = () => {
   const { profile } = useAuth();
-  const { formatCurrency, organization } = useOrganization();
+  const { formatCurrency, organization, settings, brandColor, contactPhone, logoUrl, currencySymbol } = useOrganization();
   const queryClient = useQueryClient();
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const isPharmacist = profile?.role === "pharmacist";
@@ -478,15 +478,22 @@ const Finance = () => {
             <div className="space-y-4">
               {/* Hospital Header */}
               <div className="text-center border-b pb-4">
+                {logoUrl && (
+                  <img
+                    src={logoUrl}
+                    alt={organization?.name || "Hospital Logo"}
+                    className="h-14 w-14 object-contain mx-auto mb-2"
+                  />
+                )}
                 <h3 className="font-bold text-lg">{organization?.name || "Hospital"}</h3>
                 {organization?.address && (
                   <p className="text-xs text-muted-foreground whitespace-pre-line">
                     {organization.address}
                   </p>
                 )}
-                {organization?.contact_phone && (
+                {contactPhone && (
                   <p className="text-xs text-muted-foreground">
-                    Tel: {organization.contact_phone}
+                    Tel: {contactPhone}
                   </p>
                 )}
               </div>
@@ -549,12 +556,19 @@ const Finance = () => {
                     invoiceId: selectedInvoice.id,
                     hospitalName: organization?.name || "Hospital",
                     hospitalAddress: organization?.address || undefined,
-                    hospitalPhone: organization?.contact_phone || undefined,
+                    hospitalPhone: contactPhone || undefined,
+                    hospitalLogoUrl: logoUrl,
+                    primaryColor: brandColor,
+                    licenseNumber: settings.license_number || undefined,
+                    taxId: settings.tax_id || undefined,
+                    footerNote: settings.receipt_footer || undefined,
+                    showPoweredBy: settings.show_powered_by,
+                    pendingSync: Boolean(selectedInvoice._offlinePending),
                     patientName: `${selectedInvoice.appointments?.patients?.first_name || ""} ${selectedInvoice.appointments?.patients?.last_name || ""}`.trim(),
                     patientMRN: selectedInvoice.appointments?.patients?.medical_record_number || undefined,
                     date: new Date(selectedInvoice.created_at),
                     amount: Number(selectedInvoice.total_amount),
-                    currencySymbol: organization?.currency_symbol || "₦",
+                    currencySymbol: currencySymbol,
                     status: selectedInvoice.status,
                   });
                 }}

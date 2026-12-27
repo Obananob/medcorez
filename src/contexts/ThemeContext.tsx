@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { useOrganization } from "@/hooks/useOrganization";
+import { getContrastForeground } from "@/utils/htmlEscape";
 
 type Theme = "light" | "dark";
 
@@ -8,21 +9,25 @@ interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  applyBrandColor: (hex: string | null) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 // Helper to convert hex to HSL format matching Shadcn (e.g., "222.2 47.4% 11.2%")
 function hexToHSL(hex: string): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 3 && clean.length !== 6) return "208 60% 45%";
+
   let r = 0, g = 0, b = 0;
-  if (hex.length === 4) {
-    r = parseInt("0x" + hex[1] + hex[1]);
-    g = parseInt("0x" + hex[2] + hex[2]);
-    b = parseInt("0x" + hex[3] + hex[3]);
-  } else if (hex.length === 7) {
-    r = parseInt("0x" + hex[1] + hex[2]);
-    g = parseInt("0x" + hex[3] + hex[4]);
-    b = parseInt("0x" + hex[5] + hex[6]);
+  if (clean.length === 3) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  } else {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
   }
 
   r /= 255;
@@ -49,19 +54,47 @@ function hexToHSL(hex: string): string {
   return `${h} ${s}% ${l}%`;
 }
 
+function injectPrimaryColor(hex: string | null) {
+  const root = document.documentElement;
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+    root.style.removeProperty("--primary");
+    root.style.removeProperty("--primary-foreground");
+    root.style.removeProperty("--ring");
+    root.style.removeProperty("--sidebar-primary");
+    root.style.removeProperty("--sidebar-primary-foreground");
+    root.style.removeProperty("--sidebar-ring");
+    return;
+  }
+
+  const hslColor = hexToHSL(hex);
+  const fgHex = getContrastForeground(hex);
+  const fgHsl = hexToHSL(fgHex);
+
+  root.style.setProperty("--primary", hslColor);
+  root.style.setProperty("--primary-foreground", fgHsl);
+  root.style.setProperty("--ring", hslColor);
+  root.style.setProperty("--sidebar-primary", hslColor);
+  root.style.setProperty("--sidebar-primary-foreground", fgHsl);
+  root.style.setProperty("--sidebar-ring", hslColor);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", hex);
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
+  const { organization } = useOrganization();
   const [theme, setThemeState] = useState<Theme>(() => {
-    // Check localStorage first, default to light mode
     const stored = localStorage.getItem("medcore-theme");
     if (stored === "light" || stored === "dark") {
       return stored;
     }
-    // Default to light mode (not system preference)
     return "light";
   });
 
-  // Handle dark/light mode toggle
+  // Handle dark/light mode toggle (per-device preference)
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove("light", "dark");
@@ -69,49 +102,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("medcore-theme", theme);
   }, [theme]);
 
-  // Handle global primary color injection based on organization
+  // Apply cached brand color immediately on mount to avoid flash when offline
   useEffect(() => {
-    async function fetchOrgColor() {
-      if (!profile?.organization_id) {
-        // Reset to default if no organization (MedCore default cyan)
-        document.documentElement.style.removeProperty('--primary');
-        document.documentElement.style.removeProperty('--ring');
-        document.documentElement.style.removeProperty('--sidebar-primary');
-        document.documentElement.style.removeProperty('--sidebar-ring');
-        return;
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from("organizations")
-          .select("primary_color")
-          .eq("id", profile.organization_id)
-          .single();
-
-        if (error) {
-          console.error("Error fetching org color:", error);
-          return;
-        }
-
-        if (data && data.primary_color) {
-          const hslColor = hexToHSL(data.primary_color);
-          document.documentElement.style.setProperty('--primary', hslColor);
-          document.documentElement.style.setProperty('--ring', hslColor);
-          document.documentElement.style.setProperty('--sidebar-primary', hslColor);
-          document.documentElement.style.setProperty('--sidebar-ring', hslColor);
-        } else {
-          document.documentElement.style.removeProperty('--primary');
-          document.documentElement.style.removeProperty('--ring');
-          document.documentElement.style.removeProperty('--sidebar-primary');
-          document.documentElement.style.removeProperty('--sidebar-ring');
-        }
-      } catch (err) {
-        console.error("Failed to inject primary color:", err);
-      }
+    if (!profile?.organization_id) {
+      injectPrimaryColor(null);
+      return;
     }
+    if (organization?.primary_color) {
+      injectPrimaryColor(organization.primary_color);
+    } else {
+      const cached = localStorage.getItem("medcore_brand_color");
+      if (cached) injectPrimaryColor(cached);
+    }
+  }, [profile?.organization_id, organization?.primary_color]);
 
-    fetchOrgColor();
-  }, [profile?.organization_id]);
+  const applyBrandColor = (hex: string | null) => {
+    if (hex && /^#[0-9A-Fa-f]{6}$/.test(hex)) {
+      localStorage.setItem("medcore_brand_color", hex);
+    }
+    injectPrimaryColor(hex);
+  };
 
   const toggleTheme = () => {
     setThemeState((prev) => (prev === "light" ? "dark" : "light"));
@@ -122,7 +132,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme, applyBrandColor }}>
       {children}
     </ThemeContext.Provider>
   );

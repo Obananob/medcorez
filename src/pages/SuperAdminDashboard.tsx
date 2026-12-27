@@ -140,11 +140,6 @@ export default function SuperAdminDashboard() {
     }
   };
 
-  const getPlanBadge = (plan: string) => {
-    if (plan === "premium") return <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/10">Premium</Badge>;
-    return <Badge variant="outline" className="text-[10px] text-muted-foreground">Freemium</Badge>;
-  };
-
   const statCards = [
     { title: "Total Hospitals", value: stats?.total_hospitals, icon: Hospital, color: "text-primary", bgColor: "bg-primary/10", subtitle: "Registered facilities" },
     { title: "Active", value: stats?.active_hospitals, icon: Activity, color: "text-success", bgColor: "bg-success/10", subtitle: "Currently operating" },
@@ -213,7 +208,6 @@ export default function SuperAdminDashboard() {
                   <TableHead className="text-xs">Hospital</TableHead>
                   <TableHead className="text-xs">Portal URL</TableHead>
                   <TableHead className="text-xs">Type</TableHead>
-                  <TableHead className="text-xs">Plan</TableHead>
                   <TableHead className="text-xs text-center">Staff</TableHead>
                   <TableHead className="text-xs text-center">Patients</TableHead>
                   <TableHead className="text-xs">Status</TableHead>
@@ -223,9 +217,9 @@ export default function SuperAdminDashboard() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={9} className="h-24 text-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground mx-auto" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="h-24 text-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground mx-auto" /></TableCell></TableRow>
                 ) : filteredHospitals.length === 0 ? (
-                  <TableRow><TableCell colSpan={9} className="h-24 text-center text-sm text-muted-foreground">No hospitals found.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="h-24 text-center text-sm text-muted-foreground">No hospitals found.</TableCell></TableRow>
                 ) : (
                   filteredHospitals.map((hospital) => (
                     <TableRow key={hospital.id} className="hover:bg-muted/30">
@@ -236,7 +230,6 @@ export default function SuperAdminDashboard() {
                         </a>
                       </TableCell>
                       <TableCell className="capitalize text-sm">{hospital.hospital_type}</TableCell>
-                      <TableCell>{getPlanBadge(hospital.plan)}</TableCell>
                       <TableCell className="text-center text-sm">{hospital.staff_count}</TableCell>
                       <TableCell className="text-center text-sm">{hospital.patient_count}</TableCell>
                       <TableCell>{getStatusBadge(hospital.status)}</TableCell>

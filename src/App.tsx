@@ -4,8 +4,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { OfflineProvider } from "@/contexts/OfflineContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AdminRoute } from "@/components/AdminRoute";
 import { PublicRoute } from "@/components/PublicRoute";
 import { queryClient } from "@/lib/queryClient";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -39,7 +41,8 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <AuthProvider>
-            <ThemeProvider>
+            <OfflineProvider>
+              <ThemeProvider>
               <Routes>
                 <Route path="/" element={<PublicRoute><Landing /></PublicRoute>} />
                 <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
@@ -131,9 +134,11 @@ const App = () => (
                   path="/settings"
                   element={
                     <ProtectedRoute>
-                      <ProtectedLayout>
-                        <Settings />
-                      </ProtectedLayout>
+                      <AdminRoute>
+                        <ProtectedLayout>
+                          <Settings />
+                        </ProtectedLayout>
+                      </AdminRoute>
                     </ProtectedRoute>
                   }
                 />
@@ -173,7 +178,8 @@ const App = () => (
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
-            </ThemeProvider>
+              </ThemeProvider>
+            </OfflineProvider>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>
