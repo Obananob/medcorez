@@ -35,6 +35,7 @@ import { SuperAdminLayout } from "./components/SuperAdminLayout";
 import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import { Analytics } from "@vercel/analytics/react";
 
 const App = () => (
   <ErrorBoundary>
@@ -42,6 +43,7 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
+        <Analytics />
         <BrowserRouter>
           <AuthProvider>
             <OfflineProvider>
